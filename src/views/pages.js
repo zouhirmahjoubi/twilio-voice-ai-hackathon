@@ -140,7 +140,7 @@ export function resultPage({ job, runtime }) {
           (entry) => `<div class="turn">
   <span class="who ${entry.role === 'agent' ? 'agent' : entry.role === 'person' ? 'person' : ''}">${escape(entry.role)}</span>
   <time>${escape((entry.at ?? '').slice(11, 19))}</time>
-  <div>${escape(entry.text)}</div>
+  <div dir="auto">${escape(entry.text)}</div>
 </div>`,
         )
         .join('')
@@ -164,14 +164,14 @@ export function resultPage({ job, runtime }) {
     `${refresh}
 <p><a href="/">&larr; all calls</a></p>
 <h1>${escape(job.id)} ${statusPill(job.status)}</h1>
-<p class="lede">${escape(job.request?.objective ?? job.direction ?? '')} ${job.request?.to ? `&rarr; ${escape(job.request.to)}` : ''}</p>
+<p class="lede">${escape(job.request?.objective ?? job.direction ?? '')} ${job.request?.to ? `&rarr; ${escape(job.request.to)}` : ''}${job.request?.language ? ` &middot; ${escape(job.request.language)}` : ''}</p>
 
 ${
   pending
     ? `<div class="panel"><strong>Call in progress.</strong> This page refreshes every few seconds. The structured result appears here as soon as the call ends.</div>`
     : `<div class="panel">
   <p style="margin:0 0 8px">${result.success ? '<span class="pill ok">success</span>' : `<span class="pill bad">${escape(result.outcome)}</span>`}</p>
-  <p style="margin:0">${escape(result.summary ?? 'No summary.')}</p>
+  <p style="margin:0" dir="auto">${escape(result.summary ?? 'No summary.')}</p>
   ${confirmationRows ? `<dl class="grid">${confirmationRows}</dl>` : ''}
   ${result.confidence != null ? `<p class="muted" style="margin:12px 0 0">Extraction confidence ${escape(result.confidence)} · source: ${escape(result.extraction ?? 'unknown')}</p>` : ''}
 </div>`

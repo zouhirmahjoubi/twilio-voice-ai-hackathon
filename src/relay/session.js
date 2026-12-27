@@ -123,7 +123,9 @@ export class CallSession {
       clearTimeout(fillerTimer);
       if (controller.signal.aborted) return; // caller barged in; their next turn carries the intent
       this.logger.error(`[call ${this.id}] turn failed:`, err.message);
-      this.onError?.(err.message);
+      this.onError?.(err.code === 'rate_limited'
+        ? 'The model provider is rate-limiting this key. Wait a minute, then start again.'
+        : err.message);
       this.say('Sorry, I had trouble hearing that. Could you say it again?');
       this.armIdleTimer();
     } finally {
@@ -137,7 +139,7 @@ export class CallSession {
    */
   buildMessages() {
     const [system, ...rest] = this.messages;
-    return [system, ...rest.slice(-12)];
+    return [system, ...rest.slice(-8)];
   }
 
   /** Caller started talking over us. Stop the model and stop the audio. */
@@ -251,6 +253,7 @@ export class CallSession {
       callId: this.id,
       status: statusFor(raw.outcome),
       objective: this.job.request?.objective ?? null,
+      language: this.job.request?.language ?? 'en',
       transcript: this.transcript,
       startedAt: this.startedAt,
       endedAt: this.endedAt,

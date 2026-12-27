@@ -10,6 +10,7 @@ import { CallSession } from '../src/relay/session.js';
 import { createOutboundAgent } from '../src/agents/outbound.js';
 import { createChatCompletionsClient } from '../src/llm-client.js';
 import { parseCallRequest } from '../src/result.js';
+import { LANGUAGES, languageProfile } from '../src/languages.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1';
@@ -47,6 +48,7 @@ class BrowserSink {
 
 function buildRequest() {
   return {
+    language: $('f-language').value,
     to: '+14155550123',
     objective: 'book_table',
     business: { name: $('f-business').value.trim() || null },
@@ -92,6 +94,8 @@ async function startCall() {
 
   $('log').innerHTML = '';
   $('result').innerHTML = '';
+  const profile = languageProfile($('f-language').value);
+  $('log').dir = profile.dir;
   $('start').disabled = true;
   $('hangup').disabled = false;
   $('composer').hidden = false;
@@ -154,8 +158,9 @@ async function startCall() {
     onError: (message) => {
       const note = document.createElement('p');
       note.className = 'hint';
-      note.textContent = `Model call failed, tried again: ${message.slice(0, 160)}`;
+      note.textContent = message;
       $('log').append(note);
+      if (message.includes('rate-limiting')) setStatus('Model rate limit, wait a minute', 'bad');
     },
   });
 
@@ -185,6 +190,8 @@ async function hangUp() {
 }
 
 function showResult(result, job) {
+  const profile = languageProfile(result.language);
+  $('result').dir = profile.dir;
   $('composer').hidden = true;
   $('hangup').disabled = true;
   $('start').disabled = false;
@@ -211,7 +218,8 @@ function showResult(result, job) {
         <span class="pill ${result.success ? 'ok' : 'bad'}">${result.success ? 'success' : result.outcome}</span>
         <span class="muted">outcome: ${escapeHtml(result.outcome)}</span>
       </p>
-      <p style="margin:0 0 10px">${escapeHtml(result.summary ?? '')}</p>
+      <p style="margin:0 0 10px" dir="auto">${escapeHtml(result.summary ?? '')}</p>
+      <p class="hint" style="margin:0 0 8px">Language: ${escapeHtml(profile.label)}${profile.note ? ' · see the note above' : ''}</p>
       ${rows.length ? `<dl class="grid">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>` : ''}
       ${alternatives}
       <p class="hint" style="margin:12px 0 0">
@@ -226,7 +234,7 @@ function showResult(result, job) {
     <div class="panel">${result.transcript
       .map(
         (turn) =>
-          `<div class="msg ${turn.role === 'agent' ? 'agent' : 'you'}"><span class="tag ${turn.role === 'agent' ? 'agent' : 'you'}">${
+          `<div class="msg ${turn.role === 'agent' ? 'agent' : 'you'}" dir="auto"><span class="tag ${turn.role === 'agent' ? 'agent' : 'you'}">${
             turn.role === 'agent' ? 'Agent' : 'You'
           }</span>${escapeHtml(turn.text)}</div>`,
       )
@@ -266,6 +274,26 @@ $('say').addEventListener('keydown', (event) => {
     send();
   }
 });
+
+for (const [code, profile] of Object.entries(LANGUAGES)) {
+  const option = document.createElement('option');
+  option.value = code;
+  option.textContent = `${profile.label} — ${profile.native}`;
+  $('f-language').append(option);
+}
+const savedLanguage = localStorage.getItem('callrelay.language');
+if (savedLanguage && LANGUAGES[savedLanguage]) $('f-language').value = savedLanguage;
+$('f-language').addEventListener('change', () => {
+  localStorage.setItem('callrelay.language', $('f-language').value);
+  showLanguageNote();
+});
+showLanguageNote();
+
+function showLanguageNote() {
+  const profile = languageProfile($('f-language').value);
+  $('lang-note').textContent = profile.note ?? '';
+  $('lang-note').hidden = !profile.note;
+}
 
 $('base-url').value = localStorage.getItem('callrelay.baseUrl') || DEFAULT_BASE_URL;
 $('model').value = localStorage.getItem('callrelay.model') || DEFAULT_MODEL;

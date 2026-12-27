@@ -10,6 +10,8 @@ import { conversationRelayTwiml, hangupTwiml } from './twiml.js';
 import { attachRelayServer } from './relay/attach.js';
 import { createOutboundAgent, buildGreeting } from './agents/outbound.js';
 import { createInboundAgent } from './agents/inbound.js';
+import { inboundGreeting } from './agents/prompts.js';
+import { languageProfile } from './languages.js';
 import { parseCallRequest, normalizeResult } from './result.js';
 import { indexPage, resultPage, notFoundPage } from './views/pages.js';
 
@@ -73,6 +75,18 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     return createOutboundAgent({ job, llm, config, onFinished, logger });
   }
 
+  /** TwiML voice settings for the language the call is being conducted in. */
+  function voiceFor(language) {
+    return {
+      ttsProvider: language.ttsProvider,
+      voice: language.voice,
+      transcriptionProvider: language.transcriptionProvider,
+      speechModel: language.speechModel,
+      ttsLanguage: language.bcp47,
+      transcriptionLanguage: language.bcp47,
+    };
+  }
+
   const app = express();
   app.disable('x-powered-by');
   app.use(express.urlencoded({ extended: false }));
@@ -96,10 +110,15 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   app.post('/voice/inbound', (req, res) => {
     const from = req.body.From ?? null;
     const to = req.body.To ?? null;
-    const greeting =
-      'Hi, you have reached the Call Relay demo line. Tell me a business to call and what you need, and I will bring back the answer.';
+    // A person dialling the demo line speaks whatever the line is set to.
+    const language = languageProfile(config.defaultLanguage);
+    const greeting = inboundGreeting(language.code);
 
-    const job = store.create({ direction: 'inbound', request: { objective: 'inbound_demo', to }, greeting });
+    const job = store.create({
+      direction: 'inbound',
+      request: { objective: 'inbound_demo', to, language: language.code },
+      greeting,
+    });
     store.update(job.id, { twilio: { call_sid: req.body.CallSid ?? null, from, to } });
 
     res.type('text/xml').send(
@@ -108,7 +127,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
         greeting,
         actionUrl: `${config.publicBaseUrl}/voice/relay-action?call_id=${encodeURIComponent(job.id)}`,
         customParameters: { call_id: job.id, mode: 'inbound' },
-        voice: config.voice,
+        voice: voiceFor(language),
       }),
     );
   });
@@ -162,6 +181,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       return;
     }
 
+    const language = languageProfile(job.request?.language);
     const greeting = buildGreeting(job.request);
     store.update(job.id, { greeting });
     res.type('text/xml').send(
@@ -170,7 +190,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
         greeting,
         actionUrl: `${config.publicBaseUrl}/voice/relay-action?call_id=${encodeURIComponent(job.id)}`,
         customParameters: { call_id: job.id, mode: 'outbound' },
-        voice: config.voice,
+        voice: voiceFor(language),
       }),
     );
   });

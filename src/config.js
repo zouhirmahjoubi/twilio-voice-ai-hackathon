@@ -54,6 +54,8 @@ export const config = {
   },
 
   apiKey: str(process.env.API_KEY),
+  // The demo line's language, for a person who dials the number.
+  defaultLanguage: str(process.env.DEFAULT_LANGUAGE, 'en'),
   enableAmd: bool(process.env.ENABLE_AMD, true),
   allowInboundOutbound: bool(process.env.ALLOW_INBOUND_OUTBOUND, false),
   callTimeoutSeconds: num(process.env.CALL_TIMEOUT_SECONDS, 300),

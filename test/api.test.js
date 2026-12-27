@@ -185,3 +185,50 @@ test('a full relay conversation produces the structured result', async () => {
     await ctx.close();
   }
 });
+
+test('an Arabic call gets the Arabic voice and transcription language in TwiML', async () => {
+  const ctx = await boot();
+  try {
+    const created = await fetch(`http://127.0.0.1:${ctx.port}/api/calls?dry_run=1`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...booking, language: 'ar', details: { ...booking.details, name: 'زهير' } }),
+    }).then((r) => r.json());
+
+    const xml = await fetch(`http://127.0.0.1:${ctx.port}/voice/outbound?call_id=${created.call_id}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'CallSid=CAtest&AnsweredBy=human',
+    }).then((r) => r.text());
+
+    assert.match(xml, /ttsLanguage="ar-XA"/);
+    assert.match(xml, /transcriptionLanguage="ar-XA"/);
+    assert.match(xml, /voice="ar-XA-Chirp3-HD-Aoede"/);
+    assert.match(xml, /ttsProvider="Google"/);
+    assert.match(xml, /زهير/);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('a French call speaks French and keeps the Latin voice provider', async () => {
+  const ctx = await boot();
+  try {
+    const created = await fetch(`http://127.0.0.1:${ctx.port}/api/calls?dry_run=1`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...booking, language: 'fr' }),
+    }).then((r) => r.json());
+
+    const xml = await fetch(`http://127.0.0.1:${ctx.port}/voice/outbound?call_id=${created.call_id}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'CallSid=CAtest&AnsweredBy=human',
+    }).then((r) => r.text());
+
+    assert.match(xml, /ttsLanguage="fr-FR"/);
+    assert.match(xml, /Bonjour, je suis un assistant automatique/);
+  } finally {
+    await ctx.close();
+  }
+});

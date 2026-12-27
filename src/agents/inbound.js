@@ -1,4 +1,5 @@
 import { inboundSystemPrompt } from './prompts.js';
+import { languageProfile } from '../languages.js';
 import { FINISH_CALL_TOOL, REQUEST_CALL_TOOL } from './tools.js';
 
 /**
@@ -7,11 +8,12 @@ import { FINISH_CALL_TOOL, REQUEST_CALL_TOOL } from './tools.js';
  */
 export function createInboundAgent({ job, llm, config, store, dialer, onFinished, logger = console }) {
   const today = new Date().toISOString().slice(0, 10);
+  const language = languageProfile(job.request?.language);
 
   return {
     llm,
     onFinished,
-    systemPrompt: inboundSystemPrompt({ today, canDialOut: config.allowInboundOutbound }),
+    systemPrompt: inboundSystemPrompt({ today, canDialOut: config.allowInboundOutbound, language }),
     tools: [REQUEST_CALL_TOOL, FINISH_CALL_TOOL],
     greeting: 'Hi, you have reached the Call Relay demo line. Tell me a business to call and what you need, and I will bring back the answer.',
 

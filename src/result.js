@@ -1,4 +1,5 @@
 import { estimateCallCost } from './pricing.js';
+import { LANGUAGE_CODES, languageProfile, resolveLanguage } from './languages.js';
 
 export const OBJECTIVES = ['book_table', 'ask_question'];
 export const OUTCOMES = [
@@ -49,6 +50,11 @@ export function parseCallRequest(body = {}) {
     errors.push('`details.question` is required when the objective is ask_question.');
   }
 
+  const languageCode = String(body.language ?? 'en').trim().toLowerCase();
+  if (body.language != null && !resolveLanguage(languageCode)) {
+    errors.push(`Unsupported language "${body.language}". Supported: ${LANGUAGE_CODES.join(', ')}.`);
+  }
+
   if (errors.length) return { ok: false, errors };
 
   return {
@@ -73,6 +79,7 @@ export function parseCallRequest(body = {}) {
         accept_alternative_time: body.constraints?.accept_alternative_time !== false,
         accept_alternative_date: body.constraints?.accept_alternative_date === true,
       },
+      language: resolveLanguage(languageCode)?.code ?? 'en',
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
       metadata: body.metadata ?? null,
     },
@@ -105,6 +112,7 @@ export function normalizeResult(raw = {}, context = {}) {
     call_id: context.callId ?? null,
     status: context.status ?? 'completed',
     objective: context.objective ?? null,
+    language: context.language ?? 'en',
     outcome,
     success: outcome === 'confirmed',
     confirmation,

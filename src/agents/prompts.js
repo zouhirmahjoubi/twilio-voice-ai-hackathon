@@ -6,7 +6,7 @@ export const INBOUND_MARK = '[agent:inbound]';
 export const EXTRACT_MARK = '[agent:extract]';
 export const BUSINESS_MARK = '[agent:business-sim]';
 
-export function outboundSystemPrompt({ request, today }) {
+export function outboundSystemPrompt({ request, today, language }) {
   const { details, business, constraints } = request;
   const goal =
     request.objective === 'book_table'
@@ -35,6 +35,9 @@ WHAT YOU KNOW
 - Booking name: ${details.name ?? 'not needed'}.
 ${details.notes ? `- Notes from the requester: ${details.notes}` : ''}
 
+LANGUAGE
+${language?.instruction ?? 'Speak English.'}
+
 HOW TO TALK
 - One or two short sentences per turn. This is speech: no lists, no markdown, no emoji, no URLs, no stage directions.
 - Say only your own line. Never write the other person's words, never answer your own question, never continue the dialogue for them.
@@ -56,7 +59,7 @@ Then thank them, say goodbye, and call finish_call. If they say there is no refe
 Call finish_call as soon as the booking is settled or clearly impossible. Do not keep chatting after that.`;
 }
 
-export function extractionPrompt({ request, transcript }) {
+export function extractionPrompt({ request, transcript, language }) {
   const lines = transcript
     .filter((entry) => entry.role === 'agent' || entry.role === 'person')
     .map((entry) => `${entry.role === 'agent' ? 'AGENT' : 'PERSON'}: ${entry.text}`)
@@ -82,6 +85,11 @@ Return exactly this shape:
   "notes": string|null
 }
 
+LANGUAGE
+${language?.instruction ?? 'Speak English.'}
+Write the "summary" and "notes" fields in ${language?.label ?? 'English'}, not in English when the call was in another language.
+Keep every name, business name and confirmation reference exactly as it was said, in its original script. Never transliterate Arabic into Latin letters, or Latin into Arabic.
+
 RULES
 - "confirmed" only if the business clearly agreed to what was asked. If they agreed to a different time, use "alternative_offered" and put their offer in "alternatives".
 - "declined" if they refused or had nothing available and no alternative was accepted.
@@ -90,7 +98,7 @@ RULES
 - "confidence" is how sure you are about the outcome itself, from 0 to 1.`;
 }
 
-export function inboundSystemPrompt({ today, canDialOut }) {
+export function inboundSystemPrompt({ today, canDialOut, language }) {
   return `${INBOUND_MARK}
 You are the assistant on the Call Relay demo line. A person dialled the demo number and is talking to you out loud. Every word you produce is spoken.
 
@@ -102,6 +110,9 @@ WHAT YOU CAN DO HERE
 - Take a booking request from the caller and file it with request_call: you need the phone number to call, how many people, the day, the time and the name. Read the number back to confirm before filing.
 ${canDialOut ? '- On this line you may place the call immediately after filing it.' : '- This demo line files the request but does not dial out by itself; tell the caller the request is queued and visible on the results page.'}
 
+LANGUAGE
+${language?.instruction ?? 'Speak English.'}
+
 HOW TO TALK
 - One or two short sentences per turn. No lists, no markdown, no emoji.
 - Speak phone numbers in small groups: "four one five, five five five, zero one two three".
@@ -109,30 +120,7 @@ HOW TO TALK
 - Today is ${today}.`;
 }
 
-/** 2026-01-02 -> "Friday, January 2" (weekday computed, not remembered). */
-export function spokenDate(isoDate) {
-  if (!isoDate) return 'the requested day';
-  const date = new Date(`${isoDate}T12:00:00Z`);
-  if (Number.isNaN(date.getTime())) return String(isoDate);
-  return date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-}
 
-/** "20:00" -> "eight pm". */
-export function spokenTime(time) {
-  if (!time) return 'the requested time';
-  const match = /^(\d{1,2}):(\d{2})$/.exec(String(time).trim());
-  if (!match) return String(time);
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  const suffix = hours >= 12 ? 'pm' : 'am';
-  const twelve = hours % 12 === 0 ? 12 : hours % 12;
-  return minutes === 0 ? `${numberWord(twelve)} ${suffix}` : `${numberWord(twelve)} ${numberWord(minutes)} ${suffix}`;
-}
 
 export function spokenNumber(n) {
   return WORDS[n] ?? String(n);
@@ -173,4 +161,79 @@ HOW YOU BEHAVE
 - When the booking is agreed, give a confirmation reference: ${full ? 'R-5580' : 'R-4471'}.
 - Then say goodbye.
 - Never mention that you are a simulation.`;
+}
+
+/**
+ * Dates and times as a person says them, in the language being spoken.
+ * Arabic gets words rather than numerals: a numeral read by an MSA voice is
+ * where "8 pm" turns into "eight colon zero zero".
+ */
+export function spokenDate(isoDate, lang = 'en') {
+  if (!isoDate) return lang === 'ar' ? 'اليوم المطلوب' : lang === 'fr' ? 'le jour demandé' : 'the requested day';
+  const date = new Date(`${isoDate}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(isoDate);
+  const locale = lang === 'ar' ? 'ar' : lang === 'fr' ? 'fr-FR' : 'en-US';
+  const options =
+    lang === 'fr'
+      ? { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }
+      : { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' };
+  return date.toLocaleDateString(locale, options);
+}
+
+function arabicDigits(value) {
+  return String(value).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+}
+
+const AR_HOURS = ['الثانية عشرة', 'الواحدة', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة', 'الحادية عشرة'];
+
+export function spokenTime(time, lang = 'en') {
+  if (!time) return lang === 'ar' ? 'الوقت المطلوب' : lang === 'fr' ? "l'heure demandée" : 'the requested time';
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(time).trim());
+  if (!match) return String(time);
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+
+  if (lang === 'ar') {
+    const hour = AR_HOURS[hours % 12];
+    const daypart = hours >= 12 ? 'مساءً' : 'صباحاً';
+    if (minutes === 0) return `${hour} ${daypart}`;
+    if (minutes === 30) return `${hour} والنصف ${daypart}`;
+    return `${hour} و${minutes} دقيقة ${daypart}`;
+  }
+
+  const suffix = hours >= 12 ? (lang === 'fr' ? '' : 'pm') : lang === 'fr' ? '' : 'am';
+  const twelve = hours % 12 === 0 ? 12 : hours % 12;
+  if (lang === 'fr') {
+    return minutes === 0 ? `${twelve} heures` : `${twelve} heures ${minutes}`;
+  }
+  return minutes === 0 ? `${numberWord(twelve)} ${suffix}` : `${numberWord(twelve)} ${numberWord(minutes)} ${suffix}`;
+}
+
+/** The first line of the call, in the language being spoken. */
+export function greetingFor(request, lang = 'en') {
+  const { details } = request;
+  const count = details.party_size;
+  if (request.objective !== 'book_table') {
+    return lang === 'ar'
+      ? `السلام عليكم، أنا مساعد آلي وأتصل بخصوص سؤال سريع.`
+      : lang === 'fr'
+        ? `Bonjour, je suis un assistant automatique et j'appelle pour une question rapide.`
+        : `Hi, this is an AI assistant calling with a quick question about ${request.business?.name ?? 'your business'}.`;
+  }
+  const date = spokenDate(details.date, lang);
+  const time = spokenTime(details.time, lang);
+  if (lang === 'ar') {
+    return `السلام عليكم، أنا مساعد آلي أتصل نيابة عن ${details.name}. أرغب في حجز طاولة لـ${arabicDigits(count)} يوم ${arabicDigits(date)} على الساعة ${arabicDigits(time)}.`;
+  }
+  if (lang === 'fr') {
+    return `Bonjour, je suis un assistant automatique qui appelle pour ${details.name}. Je voudrais réserver une table pour ${count} le ${date} à ${time}.`;
+  }
+  return `Hi, this is an AI assistant calling for ${details.name}. I would like to book a table for ${spokenNumber(count)} on ${date} at ${time}.`;
+}
+
+/** The demo line's first line, in the language being spoken. */
+export function inboundGreeting(lang = 'en') {
+  if (lang === 'ar') return 'أهلاً بك في خط عرض كول ريلي. قل لي اسم أي مؤسسة تريد الاتصال بها وما تحتاجه، وسأعيد لك الجواب.';
+  if (lang === 'fr') return "Bonjour, vous êtes sur la ligne de démonstration Call Relay. Dites-moi quelle entreprise appeler et ce qu'il vous faut, et je vous rapporte la réponse.";
+  return 'Hi, you have reached the Call Relay demo line. Tell me a business to call and what you need, and I will bring back the answer.';
 }

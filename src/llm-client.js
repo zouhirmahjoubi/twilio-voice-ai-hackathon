@@ -30,6 +30,7 @@ export function createChatCompletionsClient(cfg) {
 
       const detail = await res.text().catch(() => '');
       lastError = new Error(`Model request failed (${res.status}): ${detail.slice(0, 400)}`);
+      if (res.status === 429) lastError.code = 'rate_limited';
       const retryable = res.status === 429 || res.status >= 500;
       if (!retryable || attempt === attempts) throw lastError;
       const retryAfter = Number(res.headers.get('retry-after'));

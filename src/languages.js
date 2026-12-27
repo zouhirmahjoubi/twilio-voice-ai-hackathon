@@ -1,0 +1,71 @@
+/**
+ * What Twilio Conversation Relay can actually speak, checked against Twilio's
+ * own voice table on 2026-12-27.
+ *
+ * Arabic: the only Arabic voices are Modern Standard Arabic (Google, ar-XA) and
+ * Gulf Arabic (Amazon Polly, ar-AE). There is no Moroccan Darija voice, from any
+ * provider. So an Arabic call is spoken in MSA: Moroccans understand it, but it
+ * is not how they talk, and a Darija reply from the caller is transcribed
+ * approximately. The agent understands Darija and answers in simple MSA, which
+ * is the best a phone line can do today. Nothing here claims Darija speech.
+ *
+ * French: fr-FR, standard voices, no caveat worth a warning.
+ */
+export const LANGUAGES = {
+  en: {
+    code: 'en',
+    bcp47: 'en-US',
+    label: 'English',
+    native: 'English',
+    dir: 'ltr',
+    ttsProvider: 'ElevenLabs',
+    voice: '',
+    transcriptionProvider: 'Deepgram',
+    speechModel: 'nova-3-general',
+    instruction: 'Speak English.',
+    note: null,
+  },
+  fr: {
+    code: 'fr',
+    bcp47: 'fr-FR',
+    label: 'French',
+    native: 'Français',
+    dir: 'ltr',
+    ttsProvider: 'ElevenLabs',
+    voice: '',
+    transcriptionProvider: 'Deepgram',
+    speechModel: 'nova-3-general',
+    instruction:
+      'Speak French, the clear standard French a Moroccan assistant uses on the phone in Casablanca. Keep sentences short and plain.',
+    note: null,
+  },
+  ar: {
+    code: 'ar',
+    bcp47: 'ar-XA',
+    label: 'Arabic (Modern Standard)',
+    native: 'العربية',
+    dir: 'rtl',
+    ttsProvider: 'Google',
+    voice: 'ar-XA-Chirp3-HD-Aoede',
+    transcriptionProvider: 'Google',
+    speechModel: '',
+    instruction: [
+      'Speak Modern Standard Arabic (fusha): short, plain sentences, no literary constructions, no proverbs.',
+      'The person you are calling will probably answer in Moroccan Darija. Understand it, and answer in simple MSA.',
+      'Say numbers, times and dates as words, the way a person says them out loud.',
+    ].join(' '),
+    note:
+      'Arabic is spoken in Modern Standard Arabic, the only Arabic voice Twilio offers. There is no Moroccan Darija voice: the agent understands Darija and answers in MSA, and a Darija speaker is transcribed approximately. French and English calls are unaffected.',
+  },
+};
+
+export const LANGUAGE_CODES = Object.keys(LANGUAGES);
+
+export function resolveLanguage(code) {
+  const key = String(code ?? 'en').trim().toLowerCase().slice(0, 2);
+  return LANGUAGES[key] ?? null;
+}
+
+export function languageProfile(code) {
+  return resolveLanguage(code) ?? LANGUAGES.en;
+}

@@ -59,3 +59,31 @@ test('parseJsonLoose survives code fences and prose', () => {
   assert.equal(parsed.outcome, 'confirmed');
   assert.equal(parseJsonLoose('no json here'), null);
 });
+
+test('accepts the supported languages and refuses the rest', () => {
+  assert.equal(parseCallRequest({ ...valid, language: 'ar' }).request.language, 'ar');
+  assert.equal(parseCallRequest({ ...valid, language: 'FR' }).request.language, 'fr');
+  assert.equal(parseCallRequest({ ...valid }).request.language, 'en');
+  const bad = parseCallRequest({ ...valid, language: 'es' });
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors.join(' '), /Unsupported language/);
+});
+
+test('an Arabic booking comes back in Arabic, not transliterated', () => {
+  const result = normalizeResult(
+    {
+      outcome: 'confirmed',
+      reference: 'R-٤٤٧١',
+      date: '2027-01-02',
+      time: '20:00',
+      party_size: 2,
+      name: 'زهير',
+      summary: 'تم تأكيد حجز طاولة لشخصين.',
+    },
+    { callId: 'call_ar', seconds: 60, direction: 'outbound', language: 'ar' },
+  );
+  assert.equal(result.language, 'ar');
+  assert.equal(result.confirmation.name, 'زهير');
+  assert.equal(result.confirmation.reference, 'R-٤٤٧١');
+  assert.match(result.summary, /تم تأكيد/);
+});

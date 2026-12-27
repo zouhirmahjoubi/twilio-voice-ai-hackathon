@@ -61,12 +61,49 @@ What that means, concretely:
 | Outbound dial through Twilio's REST API | Written, **never run** — no account or number |
 | Answering machine detection path | Written, **never run** |
 | Inbound demo line | Written, **never run** |
-| Result extraction and the structured result object | Exercised against the scripted model |
+| Result extraction and the structured result object | Exercised against the scripted model, and in the browser demo against a real model |
+| Arabic and French | Voice and transcription settings checked against Twilio's voice table; Arabic conversation exercised in the browser demo against a real model; the phone leg untested like the rest |
 | The pages (`/`, `/r/<id>`) | Rendered and checked visually |
 
 The scripted model produces a fixed conversation. It is a test double, not a language model. The screenshots of `/r/<id>` come from that scripted run; the browser demo is the one that talks to a real model.
 
 On the model: `openai/gpt-oss-20b` on Groq ended the call immediately with `finish_call` on the first turn, three times out of three, at any reasoning effort; `openai/gpt-oss-120b` worked but wrote both sides of the dialogue in one message; `qwen/qwen3.8-27b` held a clean three-turn conversation at 180–400 ms to first token, so that is the default in the browser demo. Model choice is a text field, not a hardcode.
+
+## Languages: English, French, and Arabic as far as Twilio allows
+
+Ask for a language in the request:
+
+```json
+{ "to": "+2126...", "objective": "book_table", "language": "ar", "details": { ... } }
+```
+
+`language` is `en` (default), `fr` or `ar`. Anything else is refused with a list of what is supported. The language changes four things: the voice and transcription language in the TwiML, the greeting, the agent's instructions, and the language the result is written in.
+
+### What Twilio actually offers, checked 2026-12-27
+
+| | Arabic | French |
+| --- | --- | --- |
+| Voices in Twilio's voice table | Google `ar-XA` (Modern Standard, Chirp3-HD and Standard) and Amazon Polly `ar-AE` (Gulf) | Google, Polly and ElevenLabs `fr-FR` voices |
+| Moroccan Darija voice | **None. Not from Twilio, Google, Amazon or ElevenLabs.** | n/a |
+
+So the honest statement, and the one the page and this README make:
+
+- **An Arabic call is spoken in Modern Standard Arabic (fusha), not Darija.** It uses Google's `ar-XA-Chirp3-HD-Aoede` voice. A Moroccan understands it; it is not how anyone talks.
+- **Darija speech is transcribed approximately.** Conversation Relay transcribes `ar-XA`; a caller speaking Darija is understood well enough to be answered, but the transcript will be rough and occasional words will come out wrong.
+- **The agent understands Darija and answers in simple MSA.** Replying in Darija text through an MSA voice would be mispronounced, which is worse than plain MSA.
+- French has no such caveat: `fr-FR`, standard voices, normal behaviour.
+
+If Twilio adds an `ar-MA` voice, it is a one-line change in `src/languages.js`.
+
+### What the result keeps
+
+Arabic stays Arabic. A business name, a caller's name and a confirmation reference come back in the script they were spoken in: `زهير` stays `زهير`, `R-٤٤٧١` keeps its Arabic-Indic digits. The extraction prompt forbids transliteration in either direction, and the tests check it. Dates and times are returned as `YYYY-MM-DD` and `HH:MM` regardless of the language, so the agent consuming the result gets one format.
+
+Times and dates spoken to the model are localized: Arabic gets words ("الثامنة مساءً") rather than `20:00`, because an MSA voice reading a numeral is where "eight pm" turns into "eight colon zero zero".
+
+### A note on free tiers
+
+Groq's free tier allows about 7,000 input tokens per minute for `qwen/qwen3.8-27b`, and one full three-turn call uses roughly half of that. Two calls in the same minute will hit the limit; the page says so and asks you to wait a minute. That is the free tier, not the code.
 
 ## How it works
 

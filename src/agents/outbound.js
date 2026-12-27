@@ -1,4 +1,5 @@
-import { outboundSystemPrompt, extractionPrompt, spokenDate, spokenTime, spokenNumber } from './prompts.js';
+import { outboundSystemPrompt, extractionPrompt, greetingFor } from './prompts.js';
+import { languageProfile } from '../languages.js';
 import { FINISH_CALL_TOOL, PRESS_DIGITS_TOOL } from './tools.js';
 import { parseJsonLoose } from '../result.js';
 
@@ -13,12 +14,13 @@ import { parseJsonLoose } from '../result.js';
 export function createOutboundAgent({ job, llm, config, onFinished, logger = console }) {
   const request = job.request;
   const today = new Date().toISOString().slice(0, 10);
-  const greeting = buildGreeting(request);
+  const language = languageProfile(request.language);
+  const greeting = greetingFor(request, language.code);
 
   return {
     llm,
     onFinished,
-    systemPrompt: outboundSystemPrompt({ request, today }),
+    systemPrompt: outboundSystemPrompt({ request, today, language }),
     tools: [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL],
     greeting,
 
@@ -54,7 +56,7 @@ export function createOutboundAgent({ job, llm, config, onFinished, logger = con
       // Run this even when finish_call already gave us the outcome: it fills in
       // the plain-English summary and a confidence score.
       const extractionMessages = [
-        { role: 'system', content: extractionPrompt({ request, transcript }) },
+        { role: 'system', content: extractionPrompt({ request, transcript, language }) },
         { role: 'user', content: 'Return the JSON object for the call above.' },
       ];
       let extracted = null;
@@ -77,11 +79,7 @@ export function createOutboundAgent({ job, llm, config, onFinished, logger = con
 }
 
 export function buildGreeting(request) {
-  const { details } = request;
-  if (request.objective === 'book_table') {
-    return `Hi, this is an AI assistant calling for ${details.name}. I would like to book a table for ${spokenNumber(details.party_size)} on ${spokenDate(details.date)} at ${spokenTime(details.time)}.`;
-  }
-  return `Hi, this is an AI assistant calling with a quick question about ${request.business?.name ?? 'your business'}.`;
+  return greetingFor(request, languageProfile(request.language).code);
 }
 
 function isPastDate(value) {
