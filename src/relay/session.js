@@ -1,6 +1,6 @@
 import { normalizeResult } from '../result.js';
 import { decisionForError } from '../errors.js';
-import { normalizeForSpeech, normalizeToken } from '../speech.js';
+import { normalizeForSpeech, normalizeToken, isFarewell } from '../speech.js';
 
 /**
  * One live phone conversation.
@@ -42,6 +42,7 @@ export class CallSession {
     // must stay in the order things were said.
     this.turnChain = Promise.resolve();
     this.timings = [];
+    this.bridgeLines = ['Let me check that for you.', 'One second, let me look.', 'Bear with me a moment.'];
 
     // When TwiML already spoke the welcome greeting, Conversation Relay has
     // played it before this WebSocket exists. Put it in the history so the
@@ -131,7 +132,14 @@ export class CallSession {
       }
 
       const done = await this.runToolCalls(reply.toolCalls);
-      if (!done) this.armIdleTimer();
+      if (done) return;
+
+      // A closing line ends the call cleanly, instead of "bye" "bye" "bye".
+      if (reply.text && isFarewell(reply.text) && !reply.toolCalls.length) {
+        await this.finish('farewell');
+        return;
+      }
+      this.armIdleTimer();
     } catch (err) {
       clearTimeout(fillerTimer);
       if (controller.signal.aborted) return; // caller barged in; their next turn carries the intent
@@ -216,6 +224,23 @@ export class CallSession {
     await this.finish('timeout');
   }
 
+  /** Speech while a tool runs: three seconds of silence reads as a dropped line. */
+  async withBridge(label, work) {
+    let spoke = false;
+    const timer = setTimeout(() => {
+      if (this.finished) return;
+      spoke = true;
+      this.say(this.bridgeLines[0] ?? 'Let me check that for you.');
+    }, 600);
+    timer.unref?.();
+    try {
+      return await work();
+    } finally {
+      clearTimeout(timer);
+      if (spoke) this.logger.log(`[call ${this.id}] bridged ${label}`);
+    }
+  }
+
   async runToolCalls(toolCalls = []) {
     for (const call of toolCalls) {
       let args = {};
@@ -224,7 +249,9 @@ export class CallSession {
       } catch {
         this.logger.warn(`[call ${this.id}] could not parse tool arguments for ${call.name}`);
       }
-      const handled = await this.agent.handleToolCall(call.name, args, { session: this });
+      const handled = await this.withBridge(call.name, () =>
+        this.agent.handleToolCall(call.name, args, { session: this }),
+      );
       if (handled?.finish) {
         this.pendingResult = { ...(this.pendingResult ?? {}), ...args, extractionSource: 'tool_call' };
         if (handled.say) this.say(handled.say);
@@ -271,6 +298,12 @@ export class CallSession {
     clearTimeout(this.deadlineTimer);
     this.activeController?.abort();
     this.endedAt = new Date().toISOString();
+
+    // The trailing partial transcript arrives as the line drops and is often the
+    // answer itself, so it joins the transcript before extraction.
+    if (this.lastPartial?.text && !this.transcript.some((turn) => turn.text === this.lastPartial.text)) {
+      this.record('person', this.lastPartial.text, { partial: true });
+    }
 
     // Always finalize, even when finish_call already reported the outcome: the
     // extraction pass adds the summary, a confidence score, and a sanity check

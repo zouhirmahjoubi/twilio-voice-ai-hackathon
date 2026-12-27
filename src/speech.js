@@ -20,6 +20,19 @@ export function normalizeForSpeech(text) {
 }
 
 /** The cheap per-token pass, safe to run on a stream without buffering a sentence. */
+const FAREWELLS = [
+  'goodbye', 'good bye', 'bye now', 'bye bye', 'have a good day', 'have a good evening',
+  'thank you, goodbye', 'thanks, goodbye', 'talk to you soon',
+  'إلى اللقاء', 'وداعا', 'شكرا، إلى اللقاء',
+  'au revoir', 'bonne journée', 'bonne soirée', 'à bientôt',
+];
+
+/** Does this reply end the call? Models loop on goodbyes otherwise. */
+export function isFarewell(text) {
+  const tail = String(text ?? '').trim().toLowerCase().slice(-80);
+  return FAREWELLS.some((phrase) => tail.includes(phrase));
+}
+
 export function normalizeToken(token) {
   return String(token ?? '')
     .replace(/[*_`#]+/g, '')

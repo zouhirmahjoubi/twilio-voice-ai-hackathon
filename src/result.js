@@ -144,7 +144,7 @@ export function normalizeResult(raw = {}, context = {}) {
   const contract = validateResultAgainstRequest(base, context.request ?? null);
   base.contract = contract;
   if (!contract.ok) base.success = false;
-  base.evidence = attachEvidence(base, context.transcript ?? []);
+  base.evidence = attachEvidence(base, context.transcript ?? [], context.request ?? null);
   return base;
 }
 
@@ -191,13 +191,23 @@ function arabicSummary(outcome, confirmation) {
  * "4471" without the line that said it cannot tell a real answer from a
  * hallucination; one glance at the quote settles it.
  */
-export function attachEvidence(result, transcript) {
+export function attachEvidence(result, transcript, request = null) {
   const evidence = {};
+  const needsHumanCheck = [];
   for (const field of ['reference', 'date', 'time', 'party_size', 'name']) {
     const value = result.confirmation?.[field];
     if (value == null || value === '') continue;
-    evidence[field] = findQuote(transcript, value);
+
+    const found = findQuote(transcript, value);
+    // A field the business said out loud is worth more than one only the agent
+    // said. A field with no quote at all is worth least, unless the contract
+    // already checked it against the request, which is what date and time get.
+    const matchesRequest = request?.details?.[field] != null && String(request.details[field]) === String(value);
+    const confidence = found.speaker === 'person' ? 0.9 : found.speaker === 'agent' ? 0.6 : matchesRequest ? 0.8 : 0.3;
+    evidence[field] = { ...found, confidence, needs_human_check: confidence < 0.6 };
+    if (confidence < 0.6) needsHumanCheck.push(field);
   }
+  result.needs_human_check = needsHumanCheck;
   return evidence;
 }
 
@@ -223,12 +233,26 @@ function findQuote(transcript, value) {
 }
 
 /** Strip punctuation, case and Arabic diacritics; map Arabic-Indic digits to ASCII. */
+const NUMBER_WORDS = {
+  zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10',
+  zero_: '0', un: '1', une: '1', deux: '2', trois: '3', quatre: '4', cinq: '5', six_: '6', sept: '7', huit: '8', neuf: '9', dix: '10',
+  'صفر': '0', 'واحد': '1', 'واحدة': '1', 'اثنين': '2', 'ثلاثة': '3', 'أربعة': '4', 'خمسة': '5', 'ستة': '6', 'سبعة': '7', 'ثمانية': '8', 'تسعة': '9',
+};
+
+/**
+ * Comparable text: on a phone call every number arrives as words ("four four
+ * seven one"), so the words become digits before comparing. Without this, a
+ * reference the business clearly said looks like one nobody said.
+ */
 function comparable(text) {
   return String(text ?? '')
     .toLowerCase()
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\u064B-\u0652]/g, '')
     .replace(/[أإآ]/g, 'ا')
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((word) => NUMBER_WORDS[word] ?? word)
+    .join('')
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 

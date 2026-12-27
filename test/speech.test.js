@@ -22,3 +22,11 @@ test('relay error codes turn into decisions', () => {
   assert.equal(decisionForError('code: 64114 asr').decision, 'retry_with_backoff');
   assert.equal(decisionForError('something else').decision, 'unknown');
 });
+
+test('a closing line ends the call, in any of the three languages', async () => {
+  const { isFarewell } = await import('../src/speech.js');
+  assert.equal(isFarewell('Perfect, thank you very much. Goodbye.'), true);
+  assert.equal(isFarewell('شكراً جزيلاً، إلى اللقاء.'), true);
+  assert.equal(isFarewell('Merci beaucoup, au revoir.'), true);
+  assert.equal(isFarewell('Two at eight works. And the name?'), false);
+});

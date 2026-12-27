@@ -264,7 +264,8 @@ Not built yet: the finer events (`call.started`, `call.field_filled`).
 | `confidence` | The extractor's own confidence in the outcome |
 | `transcript` | `{role: "agent"|"person", text, at}` in the order things were said |
 | `cost` | Duration and an estimate from published list prices |
-| `evidence` | For every extracted field: the sentence it came from, which turn, and whether the business or the agent said it |
+| `evidence` | For every extracted field: the sentence it came from, the turn, who said it, and a confidence (0.9 when the business said it, 0.8 when the contract checked it against the request, 0.3 when nothing backs it) |
+| `needs_human_check` | The fields whose confidence fell below 0.6, so an agent knows what to re-ask instead of trusting everything flat |
 | `contract` | The result checked against the request. An error here clears `success`: a booking for four when two were asked for cannot pass as success |
 | `budget_hit` | Which budget stopped the call, if one did |
 | `latency` | Time to first token, p50 and p90, measured per turn |
@@ -304,7 +305,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-44 tests, no network, no account:
+51 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model

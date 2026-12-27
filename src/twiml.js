@@ -47,6 +47,11 @@ export function conversationRelayTwiml({
     // On speakerphone the agent's own voice comes back through the microphone.
     'echoPromptFiltering="true"',
     'dtmfDetection="true"',
+    // The last thing a caller says often lands as the line drops.
+    'partialPromptOnHangup="true"',
+    // Written dates, times and money from the speech recogniser, which removes
+    // a whole class of extraction bugs. Deepgram only.
+    (voice.transcriptionProvider ?? 'Deepgram') === 'Deepgram' ? 'deepgramSmartFormat="true"' : '',
     // Turn detection decides when the caller has finished a turn, instead of a
     // fixed silence timer. turnMinSilence is how long a pause counts as a turn
     // end; speechTimeout must be at least 300 ms more, and is the fallback when

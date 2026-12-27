@@ -126,3 +126,44 @@ test('the greeting is not repeated when TwiML already spoke it', async () => {
   assert.equal(sink.spoken(), '');
   assert.equal(session.transcript[0].text, 'Hello from TwiML.');
 });
+
+test('a trailing partial transcript joins the conversation before extraction', async () => {
+  const store = createStore({ dataDir: null });
+  const job = buildJob(store);
+  const llm = createMockLLM();
+  const sink = new MemorySink();
+  const agent = createOutboundAgent({ job, llm, config, onFinished: async () => {}, logger: quiet });
+  const session = new CallSession({ job, agent, llm, sink, config, store, onFinished: agent.onFinished, logger: quiet });
+
+  await session.start();
+  await session.onPrompt('Chez Amine, good evening.');
+  session.onPartial('yes, two at eight, reference four four seven one', 'interim');
+  const result = await session.finish('socket_closed');
+
+  assert.ok(result.transcript.some((turn) => turn.text.includes('four four seven one')));
+  assert.ok(result.transcript.some((turn) => turn.partial));
+});
+
+test('a field the business never said is flagged for a human check', async () => {
+  const store = createStore({ dataDir: null });
+  const job = buildJob(store);
+  const llm = createMockLLM();
+  const sink = new MemorySink();
+  const agent = createOutboundAgent({ job, llm, config, onFinished: async () => {}, logger: quiet });
+  const session = new CallSession({ job, agent, llm, sink, config, store, onFinished: agent.onFinished, logger: quiet });
+
+  await session.start();
+  await session.onPrompt('Chez Amine, good evening.');
+  await session.onPrompt('Two at eight on Saturday? Yes, we have it. And the name?');
+  await session.onPrompt('Table for two, Saturday at eight, under Zouhir. Your reference is R four four seven one.');
+  const deadline = Date.now() + 5000;
+  while (!session.finished && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+
+  const result = store.get(job.id).result;
+  assert.equal(result.evidence.reference.speaker, 'person');
+  assert.equal(result.evidence.reference.confidence, 0.9);
+  // The date and time were checked against the request by the contract, so a
+  // missing verbatim quote does not make them suspect.
+  assert.equal(result.evidence.date.confidence, 0.8);
+  assert.deepEqual(result.needs_human_check, []);
+});
