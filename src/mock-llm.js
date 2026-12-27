@@ -75,7 +75,8 @@ function scriptedReply(messages) {
       return { text: 'Zouhir. Z O U H I R. Could you confirm the time, and is there a reference?' };
     }
     return {
-      text: 'Perfect, thank you very much. Goodbye.',
+      // No goodbye: the session reads the arrangement back and closes the call.
+      text: 'Perfect, thank you very much.',
       toolCalls: [
         {
           id: 'mock_finish',

@@ -141,6 +141,9 @@ export function normalizeResult(raw = {}, context = {}) {
     model: context.model ?? null,
     extraction: context.extractionSource ?? null,
   };
+  // Claims the agent made that nothing in the call supported. Present only when
+  // there were some, so a clean result stays clean.
+  if (context.guardrails?.length) base.guardrails = context.guardrails;
 
   // The result is checked against the request it belongs to. An error here
   // means it does not answer what was asked, so success cannot stand.

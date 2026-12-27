@@ -95,6 +95,7 @@ const turns = [
   'Chez Amine, good evening.',
   'Two at eight on Friday? Yes, that works. And the name?',
   'Table for two, Friday eight pm, your reference is R four four seven one.',
+  "Yes, that's right.",
 ];
 
 test('targets are validated: E.164 only, at most ten', () => {

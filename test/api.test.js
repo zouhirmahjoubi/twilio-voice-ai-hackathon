@@ -165,6 +165,7 @@ test('a full relay conversation produces the structured result', async () => {
       'Chez Amine, good evening.',
       'Two at eight on Friday? Yes, that works. And the name?',
       'Table for two, Friday eight pm, your reference is R four four seven one.',
+      "Yes, that's right.",
     ]);
 
     const { result, status } = await fetch(`http://127.0.0.1:${ctx.port}/api/calls/${created.call_id}`).then((r) => r.json());

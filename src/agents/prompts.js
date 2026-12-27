@@ -55,7 +55,7 @@ Work through this list out loud before you call finish_call:
 2. The number of people.
 3. The name it is under, spelled if it is unusual.
 4. A confirmation reference, if they have one. Ask for it if they have not given it yet.
-Then thank them, say goodbye, and call finish_call. If they say there is no reference, that is fine: finish without one.
+Then call finish_call with the details. Do not say goodbye before that call: the arrangement is read back to them and the call is closed for you. If they say there is no reference, that is fine: finish without one.
 Call finish_call as soon as the booking is settled or clearly impossible. Do not keep chatting after that.`;
 }
 

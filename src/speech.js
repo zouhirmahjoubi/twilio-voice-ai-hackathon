@@ -50,3 +50,38 @@ export function normalizeToken(token) {
     .replace(/[*_`#]+/g, '')
     .replace(/\s*%\s*/g, ' percent ');
 }
+
+const AGREEMENTS = [
+  'yes', 'yeah', 'yep', 'correct', "that's right", 'that is right', 'right', 'exactly',
+  'perfect', 'sure', 'oui', "c'est exact", 'd accord', "d'accord", 'نعم', 'صحيح', 'أيوا',
+];
+const DISAGREEMENTS = [
+  'no', 'nope', 'not quite', 'actually', 'wrong', "isn't right", 'not right', 'change',
+  'non', 'pas exact', 'لا', 'ماشي',
+];
+
+/** Did the person just agree with the read-back? */
+export function isAgreement(text) {
+  const lower = String(text ?? '').toLowerCase().trim();
+  if (!lower) return false;
+  const short = lower.split(/\s+/).slice(0, 4).join(' ');
+  return AGREEMENTS.some((word) => short.includes(word));
+}
+
+/** Did the person correct the read-back? */
+export function isDisagreement(text) {
+  const lower = String(text ?? '').toLowerCase().trim();
+  if (!lower) return false;
+  return DISAGREEMENTS.some((word) => lower.includes(word));
+}
+
+const CLOSINGS = {
+  en: 'Thank you. Goodbye.',
+  fr: 'Merci. Au revoir.',
+  ar: 'شكرا. إلى اللقاء.',
+};
+
+/** The line the agent says once the arrangement is confirmed. */
+export function closingLine(language = 'en') {
+  return CLOSINGS[language] ?? CLOSINGS.en;
+}

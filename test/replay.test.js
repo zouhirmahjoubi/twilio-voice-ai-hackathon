@@ -70,6 +70,7 @@ async function recordOneCall() {
     'Chez Amine, good evening.',
     'Two at eight on Saturday? Yes, we have it. And the name?',
     'Table for two, Saturday at eight, under Zouhir. Your reference is R four four seven one.',
+    "Yes, that's right.",
   ];
   let index = 0;
   sink.onTurn = async (agentTurn) => {

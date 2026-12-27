@@ -53,6 +53,9 @@ export const config = {
     reasoningEffort: str(process.env.LLM_REASONING_EFFORT, ''),
   },
 
+  // Read the arrangement back before agreeing to it. Off only for testing.
+  readBackBeforeAgree: bool(process.env.READ_BACK_BEFORE_AGREE, true),
+
   apiKey: str(process.env.API_KEY),
   // The demo line's language, for a person who dials the number.
   defaultLanguage: str(process.env.DEFAULT_LANGUAGE, 'en'),

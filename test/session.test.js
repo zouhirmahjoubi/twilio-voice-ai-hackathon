@@ -73,17 +73,24 @@ test('a scripted call ends with a structured result', async () => {
   await session.onPrompt('Two at eight on Friday? Yes, that works. And the name?');
   await session.onPrompt('Table for two, Friday eight pm, your reference is R four four seven one.');
   await session.turnChain;
+  // The agent reads the arrangement back and waits for a yes.
+  assert.match(sink.spoken(), /Let me read that back/);
+  await session.onPrompt("Yes, that's right.");
+  await session.turnChain;
 
   assert.ok(finished, 'the call should have finished');
   assert.equal(finished.outcome, 'confirmed');
   assert.equal(finished.success, true);
   assert.equal(finished.confirmation.time, '20:00');
   assert.equal(finished.confirmation.party_size, 2);
-  assert.equal(finished.transcript.filter((t) => t.role === 'person').length, 3);
-  // Turns must never interleave: agent, person, agent, person, ...
-  const roles = finished.transcript.map((t) => t.role);
-  for (let i = 1; i < roles.length; i += 1) {
-    assert.notEqual(roles[i], roles[i - 1], `two ${roles[i]} turns in a row: ${roles.join(',')}`);
+  assert.equal(finished.transcript.filter((t) => t.role === 'person').length, 4);
+  // Turns must never interleave: agent, person, agent, person, ... The one
+  // exception is the agent's own read-back, which follows the line it just said.
+  const turns = finished.transcript.filter((t) => t.role === 'agent' || t.role === 'person');
+  for (let i = 1; i < turns.length; i += 1) {
+    if (turns[i].role === turns[i - 1].role) {
+      assert.equal(turns[i].read_back, true, `two ${turns[i].role} turns in a row without a read-back`);
+    }
   }
   assert.equal(sink.ended.outcome, 'confirmed');
   assert.equal(store.get(job.id).status, 'completed');
@@ -156,6 +163,8 @@ test('a field the business never said is flagged for a human check', async () =>
   await session.onPrompt('Chez Amine, good evening.');
   await session.onPrompt('Two at eight on Saturday? Yes, we have it. And the name?');
   await session.onPrompt('Table for two, Saturday at eight, under Zouhir. Your reference is R four four seven one.');
+  await session.turnChain;
+  await session.onPrompt("Yes, that's right.");
   const deadline = Date.now() + 5000;
   while (!session.finished && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
 

@@ -1,6 +1,15 @@
 import { normalizeResult } from '../result.js';
 import { decisionForError } from '../errors.js';
-import { normalizeForSpeech, normalizeToken, isFarewell, isHoldPhrase } from '../speech.js';
+import {
+  normalizeForSpeech,
+  normalizeToken,
+  isFarewell,
+  isHoldPhrase,
+  isAgreement,
+  isDisagreement,
+  closingLine,
+} from '../speech.js';
+import { unsupportedClaims, readBackLine } from '../guardrails.js';
 
 /**
  * One live phone conversation.
@@ -35,6 +44,10 @@ export class CallSession {
     this.deadlineTimer = null;
     this.pendingResult = null;
     this.silenceBeforeTurn = false;
+    // Read-back and the never-invent check both work on what was actually said.
+    this.awaitingReadBack = false;
+    this.readBackDone = false;
+    this.guardrails = [];
     // Model token counts are cumulative on the client; remember where this call started.
     this.usageAtStart = { ...(llm.usage ?? {}) };
     // Turns run one at a time. A caller who speaks twice while the model is
@@ -104,6 +117,29 @@ export class CallSession {
     }
     this.holdStartedAt = null;
 
+    // The agent read the arrangement back and is waiting for a yes.
+    if (this.awaitingReadBack) {
+      this.awaitingReadBack = false;
+      if (isDisagreement(utterance)) {
+        this.pendingResult = null;
+        this.record('system', 'person corrected the read-back');
+        this.messages.push({
+          role: 'system',
+          content: 'The person corrected the read-back. Ask what to change, then confirm the corrected arrangement.',
+        });
+      } else if (isAgreement(utterance)) {
+        this.readBackDone = true;
+        this.record('system', 'read-back confirmed by the person');
+        this.say(closingLine(this.job.request?.language ?? 'en'));
+        await this.finish('read_back_confirmed');
+        return;
+      } else {
+        // Neither a yes nor a correction: keep talking and read it back again
+        // when the arrangement settles.
+        this.pendingResult = null;
+      }
+    }
+
     if (this.turnCount > 24) {
       await this.wrapUp("I'm sorry, I have to end the call here. Thank you. Goodbye.");
       return;
@@ -151,6 +187,24 @@ export class CallSession {
         const spoken = cleanSpokenText(reply.text);
         this.record('agent', spoken);
         this.messages.push({ role: 'assistant', content: spoken });
+      }
+
+      // Never state a price, a time or availability nobody gave us.
+      if (reply.text) {
+        const unsupported = unsupportedClaims(spokenOrText(reply.text), { known: this.knownText() });
+        if (unsupported.length) {
+          this.guardrails.push(...unsupported);
+          this.record('system', `guardrail: unsupported ${[...new Set(unsupported.map((c) => c.kind))].join(', ')}`, {
+            claims: unsupported,
+          });
+          this.messages.push({
+            role: 'system',
+            content: `You said something nothing in this call supports (${unsupported
+              .map((c) => c.text)
+              .join('; ')}). Do not state it again. Ask the person instead.`,
+          });
+          this.say('Sorry, let me not guess on that. Let me check and come back to you.');
+        }
       }
 
       const done = await this.runToolCalls(reply.toolCalls);
@@ -245,12 +299,12 @@ export class CallSession {
     await this.finish(reason);
   }
 
-  say(text) {
+  say(text, extra = {}) {
     if (!text || this.finished) return;
     // The caller hears the normalised text; the transcript keeps what was meant,
     // so a human reading it later sees "AI assistant", not "A I assistant".
     this.sink.send({ type: 'text', token: normalizeForSpeech(text), last: true, interruptible: true });
-    this.record('agent', text);
+    this.record('agent', text, extra);
     this.messages.push({ role: 'assistant', content: text });
   }
 
@@ -289,6 +343,17 @@ export class CallSession {
       );
       if (handled?.finish) {
         this.pendingResult = { ...(this.pendingResult ?? {}), ...args, extractionSource: 'tool_call' };
+        // Read it back before agreeing: a mis-heard time is caught now, not in
+        // the result JSON twenty minutes later.
+        if (this.shouldReadBack(args)) {
+          const line = readBackLine(args);
+          if (line) {
+            this.awaitingReadBack = true;
+            this.say(line, { read_back: true });
+            this.armIdleTimer();
+            return true;
+          }
+        }
         if (handled.say) this.say(handled.say);
         await this.finish('tool_call');
         return true;
@@ -297,6 +362,23 @@ export class CallSession {
       if (handled?.spoken) this.record('agent', handled.spoken);
     }
     return false;
+  }
+
+  /** Is this finish worth a read-back? Only a real arrangement, only once. */
+  shouldReadBack(args = {}) {
+    if (this.config.readBackBeforeAgree === false) return false;
+    if (this.job.request?.read_back === false) return false;
+    if (this.readBackDone) return false;
+    if (args.success === false) return false;
+    return Boolean(args.time || args.date || args.party_size || args.reference);
+  }
+
+  /** Everything the agent may legitimately know: the request, and what was said to it. */
+  knownText() {
+    const request = this.job.request ?? {};
+    const flat = (object) => Object.values(object ?? {}).map((value) => (value == null ? '' : String(value)));
+    const said = this.transcript.filter((turn) => turn.role === 'person').map((turn) => turn.text);
+    return [...flat(request.business), ...flat(request.details), ...said].filter(Boolean).join(' \n ');
   }
 
   armIdleTimer() {
@@ -371,6 +453,7 @@ export class CallSession {
       extractionSource: raw.extractionSource ?? 'transcript_extraction',
       request: this.job.request ?? null,
       budgetHit: this.budgetHit ?? null,
+      guardrails: this.guardrails,
       latency: summarizeLatency(this.timings),
       relayError: this.lastRelayError ?? null,
     });
@@ -434,4 +517,9 @@ function statusFor(outcome) {
     default:
       return 'completed';
   }
+}
+
+/** The reply as it was spoken, for the guardrail check. */
+function spokenOrText(text) {
+  return String(text ?? '');
 }
