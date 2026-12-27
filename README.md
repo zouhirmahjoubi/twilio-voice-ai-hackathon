@@ -281,7 +281,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-17 tests, no network, no account:
+31 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -292,6 +292,23 @@ npm test
 - the greeting is not repeated when TwiML already spoke it
 - TwiML for a known call id, a hangup for an unknown one
 - the API says "Twilio is not configured" instead of pretending
+- turn detection: a partial transcript never reaches the agent
+- the result contract: a booking for four when two were asked for fails, a changed time passes only when alternatives were allowed
+- a recorded call replays to the same result with no model and no phone
+- the scripted restaurant offers, refuses, plays a voicemail, runs an IVR and hangs up on robots
+
+### Running a call without a phone or a model
+
+```bash
+npm run scripted-call                      # a scripted restaurant, rules and all
+npm run scripted-call -- --scenario full    # fully booked, offers another time
+npm run scripted-call -- --scenario angry   # refuses and hangs up
+
+RECORD_CALLS=1 npm start                    # save every call under data/recordings
+npm run replay -- data/recordings/call_x.json
+```
+
+`scripts/replay.mjs` feeds a recorded conversation back through the same session, agent and extraction code and exits non-zero when the result or the transcript has changed. That is how a prompt or extraction change gets checked against a conversation that already happened, for nothing.
 
 ## Layout
 
@@ -308,6 +325,9 @@ src/
   store.js             call jobs, mirrored to one JSON file
   result.js            request validation, result normalisation
   pricing.js           cost estimate
+  contract.js          the request/result contract, checked both ways
+  counterparty.js      a scripted restaurant with rules, for dry runs
+  recording.js         record a call, replay it with no phone and no model
   relay/
     attach.js          WebSocket endpoint, handshake, dispatch
     session.js         one conversation: turns, barge-in, silence, finish
@@ -320,6 +340,8 @@ src/
   views/pages.js       the two HTML pages
 scripts/
   fake-relay.mjs       a fake Conversation Relay, for local testing
+  replay.mjs           replay a recorded call, exits non-zero on a difference
+  scripted-call.mjs    one whole call against a scripted restaurant
   simulate-call.mjs    a whole call with a model playing the restaurant
   render-preview.mjs   static HTML of the pages, for docs
 test/

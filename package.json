@@ -13,7 +13,9 @@
     "dev": "node --watch src/server.js",
     "fake-relay": "node scripts/fake-relay.mjs",
     "simulate": "node scripts/simulate-call.mjs",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "replay": "node scripts/replay.mjs",
+    "scripted-call": "node scripts/scripted-call.mjs"
   },
   "dependencies": {
     "express": "^5.1.0",

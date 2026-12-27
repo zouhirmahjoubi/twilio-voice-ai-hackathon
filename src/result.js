@@ -1,5 +1,6 @@
 import { estimateCallCost } from './pricing.js';
 import { LANGUAGE_CODES, languageProfile, resolveLanguage } from './languages.js';
+import { validateResultAgainstRequest } from './contract.js';
 
 export const OBJECTIVES = ['book_table', 'ask_question'];
 export const OUTCOMES = [
@@ -108,7 +109,7 @@ export function normalizeResult(raw = {}, context = {}) {
     : [];
 
   const seconds = context.seconds ?? 0;
-  return {
+  const base = {
     call_id: context.callId ?? null,
     status: context.status ?? 'completed',
     objective: context.objective ?? null,
@@ -128,6 +129,13 @@ export function normalizeResult(raw = {}, context = {}) {
     model: context.model ?? null,
     extraction: context.extractionSource ?? null,
   };
+
+  // The result is checked against the request it belongs to. An error here
+  // means it does not answer what was asked, so success cannot stand.
+  const contract = validateResultAgainstRequest(base, context.request ?? null);
+  base.contract = contract;
+  if (!contract.ok) base.success = false;
+  return base;
 }
 
 /**

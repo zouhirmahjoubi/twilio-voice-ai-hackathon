@@ -62,6 +62,10 @@ export const config = {
   ringTimeoutSeconds: num(process.env.RING_TIMEOUT_SECONDS, 25),
 
   dataDir: path.resolve(process.cwd(), str(process.env.DATA_DIR, 'data')),
+  // RECORD_CALLS=1 keeps every call's frames and model replies, so it can be
+  // replayed later with no phone and no model.
+  recordCalls: bool(process.env.RECORD_CALLS, false),
+  recordingDir: path.resolve(process.cwd(), str(process.env.RECORDING_DIR, 'data/recordings')),
   voice: {
     language: 'en-US',
     ttsProvider: 'ElevenLabs',

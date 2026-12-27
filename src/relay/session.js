@@ -152,6 +152,12 @@ export class CallSession {
     this.logger.log(`[call ${this.id}] caller interrupted`);
   }
 
+  /** A partial transcript, kept for the log only. Never answered. */
+  onPartial(text, state) {
+    if (!text) return;
+    this.lastPartial = { text: String(text), state: state ?? null, at: new Date().toISOString() };
+  }
+
   onDtmf(digit) {
     this.record('person', `[keypress ${digit}]`, { dtmf: true });
   }
@@ -263,6 +269,7 @@ export class CallSession {
       twilio: this.job.twilio ?? {},
       model: this.llm.model,
       extractionSource: raw.extractionSource ?? 'transcript_extraction',
+      request: this.job.request ?? null,
     });
 
     this.job.result = result;

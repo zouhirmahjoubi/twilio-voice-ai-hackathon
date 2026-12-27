@@ -2,6 +2,7 @@ import { WebSocketServer } from 'ws';
 import { isValidSignature } from '../signature.js';
 import { TwilioSink } from './twilio-sink.js';
 import { CallSession } from './session.js';
+import { Recorder } from '../recording.js';
 
 /**
  * WebSocket endpoint Conversation Relay connects to.
@@ -33,6 +34,7 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
   wss.on('connection', (ws) => {
     const sink = new TwilioSink(ws, { logger });
     let session = null;
+    let recorder = null;
     let setupTimer = setTimeout(() => {
       logger.warn('[relay] no setup message within 15s; closing');
       ws.close(1008, 'no setup');
@@ -46,6 +48,8 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
       } catch {
         return;
       }
+
+      recorder?.frame('in', message);
 
       if (message.type === 'setup') {
         clearTimeout(setupTimer);
@@ -69,6 +73,15 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
           },
         });
         const agent = await createAgent(job);
+        if (config.recordCalls) {
+          recorder = new Recorder({ callId: job.id, request: job.request });
+          agent.llm = recorder.wrapLLM(agent.llm);
+          const send = sink.send.bind(sink);
+          sink.send = (out) => {
+            recorder.frame('out', out);
+            return send(out);
+          };
+        }
         session = new CallSession({
           job: store.get(job.id),
           agent,
@@ -76,7 +89,20 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
           sink,
           config,
           store,
-          onFinished: agent.onFinished,
+          onFinished: async (result, finishedJob) => {
+            if (recorder) {
+              try {
+                const file = recorder.save(
+                  config.recordingDir,
+                  recorder.finish({ transcript: session.transcript, result, reason: finishedJob?.end_reason }),
+                );
+                logger.log(`[relay] recording saved: ${file}`);
+              } catch (err) {
+                logger.warn('[relay] could not save recording:', err.message);
+              }
+            }
+            await agent.onFinished?.(result, finishedJob);
+          },
           logger,
         });
         sessions.set(message.callSid, session);
@@ -87,10 +113,18 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
       if (!session) return;
 
       switch (message.type) {
-        case 'prompt':
-          if (message.last === false) return; // interim transcript; wait for the end of the turn
+        case 'prompt': {
+          // Turn detection sends start and interim transcripts with last=false,
+          // then one end event. Only the end is a turn: acting on a partial one
+          // makes the agent answer half a sentence.
+          const state = message.turnState;
+          if (state === 'start' || state === 'interim' || message.last === false) {
+            session.onPartial?.(message.voicePrompt, state);
+            return;
+          }
           await session.onPrompt(message.voicePrompt);
           break;
+        }
         case 'interrupt':
           session.onInterrupt({ utteranceUntilInterrupt: message.utteranceUntilInterrupt });
           break;

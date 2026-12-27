@@ -39,7 +39,17 @@ export function conversationRelayTwiml({
     `transcriptionLanguage="${escapeXml(voice.transcriptionLanguage ?? voice.ttsLanguage ?? 'en-US')}"`,
     'interruptible="speech"',
     'dtmfDetection="true"',
-    'speechTimeout="auto"',
+    // Turn detection decides when the caller has finished a turn, instead of a
+    // fixed silence timer. turnMinSilence is how long a pause counts as a turn
+    // end; speechTimeout must be at least 300 ms more, and is the fallback when
+    // the model behind turn detection is not sure.
+    'turnDetection="true"',
+    'turnMinSilence="300"',
+    'speechTimeout="1200"',
+    // Ask for the turn state on every prompt so the server can tell a partial
+    // transcript from a finished turn.
+    'includeInPrompt="turn-state"',
+    'partialPrompts="true"',
     // Keep the call alive across a WebSocket blip; Conversation Relay buffers events and reconnects.
     'applicationReconnect="true"',
   ].filter(Boolean);

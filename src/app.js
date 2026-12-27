@@ -8,6 +8,7 @@ import { createLLM } from './llm.js';
 import { createDialer } from './dialer.js';
 import { conversationRelayTwiml, hangupTwiml } from './twiml.js';
 import { attachRelayServer } from './relay/attach.js';
+import { Recorder } from './recording.js';
 import { createOutboundAgent, buildGreeting } from './agents/outbound.js';
 import { createInboundAgent } from './agents/inbound.js';
 import { inboundGreeting } from './agents/prompts.js';
@@ -401,5 +402,5 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     return attachRelayServer(httpServer, { config, store, createAgent, logger });
   }
 
-  return { app, store, llm, dialer, runtime, attach, waitForResult };
+  return { app, store, llm, dialer, runtime, attach, waitForResult, createAgent, onFinished };
 }
