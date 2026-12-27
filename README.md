@@ -360,6 +360,18 @@ This service records strangers' conversations, so retention is a feature, not an
 
 Twilio's own audio recording is off in this build (`Record: "false"`), so what is purged is the transcript and the result, not audio Twilio never made.
 
+### Three sub-plans, chosen in the first five seconds
+
+Three things answer a business number, and one prompt that tries to handle all three is mediocre at all three. The first thing said picks a sub-plan, and the result carries which one ran (`branch`):
+
+| What answered | How it is recognised | What the agent does |
+| --- | --- | --- |
+| A person | anything that is not a menu or a machine | talks normally, reads the arrangement back, finishes on a settled result |
+| A menu (IVR) | "press one", "for reservations", "appuyez sur", "اضغط" | listens to the whole prompt, presses one digit at a time with `press_digits`, and reports `ivr_dead_end` if it loops or has no useful option |
+| A voicemail | Twilio's answering machine detection, or "leave a message after the beep" | says it reached a voicemail and will call back, hangs up, reports `voicemail`; it never leaves a booking |
+
+Recognition covers English, French and Arabic phrasing. Twilio's machine detection is the first signal; the words are the fallback when it is off or wrong.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -432,7 +444,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-130 tests, no network, no account, including 13 golden transcripts:
+136 tests, no network, no account, including 13 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -467,6 +479,7 @@ npm test
 - every log event is one JSON line with the call id, session id and relay error code
 - the status report counts today, takes the median response and shows the last five outcomes without a transcript
 - thirteen golden transcripts, one per outcome that matters, fail loudly if the result pipeline drifts
+- a menu, a person and a voicemail are told apart in three languages, and a voicemail ends the call instead of leaving a booking
 
 ### Running a call without a phone or a model
 

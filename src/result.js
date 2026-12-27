@@ -176,6 +176,7 @@ export function normalizeResult(raw = {}, context = {}) {
     model: context.model ?? null,
     extraction: context.extractionSource ?? null,
     latency: context.latency ?? null,
+    branch: context.branch ?? null,
   };
   // Claims the agent made that nothing in the call supported. Present only when
   // there were some, so a clean result stays clean.

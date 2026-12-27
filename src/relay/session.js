@@ -12,6 +12,7 @@ import {
 import { unsupportedClaims, readBackLine } from '../guardrails.js';
 import { applyPronunciation } from '../pronounce.js';
 import { checkCommitment, approvalLine } from '../approval.js';
+import { classifyAnswer, branchPlan, voicemailLine } from '../branch.js';
 import { AUTO_LANGUAGE, codeForTag, languageProfile } from '../languages.js';
 
 /**
@@ -53,6 +54,7 @@ export class CallSession {
     this.guardrails = [];
     // With language: "auto" the recogniser says what it heard and the session
     // answers in that language, switching voice when it changes.
+    this.branch = job.branch ?? null;
     this.requestedLanguage = job.request?.language ?? 'en';
     this.activeLanguage = this.requestedLanguage === AUTO_LANGUAGE ? null : this.requestedLanguage;
     // Model token counts are cumulative on the client; remember where this call started.
@@ -107,6 +109,12 @@ export class CallSession {
     this.turnCount += 1;
     this.record('person', utterance);
     this.messages.push({ role: 'user', content: utterance });
+
+    // The first thing said decides whether this is a person, a menu or a machine.
+    if (!this.branch) {
+      const branch = classifyAnswer({ answeredBy: this.job.twilio?.answered_by ?? null, firstPrompt: utterance });
+      if (branch) this.takeBranch(branch);
+    }
 
     // A price above the caller's ceiling is a decision for the caller, not for
     // the agent. Say so out loud, end the call, and report what needs approving.
@@ -419,6 +427,29 @@ export class CallSession {
     this.sink.send({ type: 'language', ttsLanguage: profile.bcp47, transcriptionLanguage: 'multi' });
   }
 
+  /**
+   * Switch to the sub-plan for what answered. A voicemail is not a
+   * conversation: say one line, hang up, report it.
+   */
+  async takeBranch(branch) {
+    this.branch = branch;
+    const plan = branchPlan(branch, { language: this.activeLanguage ?? this.requestedLanguage });
+    this.record('system', `branch: ${plan.name}`, { branch: plan.name });
+    this.store?.update(this.id, { branch: plan.name });
+    if (branch === 'voicemail') {
+      this.pendingResult = {
+        outcome: 'voicemail',
+        notes: 'A voicemail answered. No message was left.',
+        extractionSource: 'branch_voicemail',
+      };
+      this.say(voicemailLine(this.activeLanguage ?? this.requestedLanguage));
+      await this.finish('voicemail');
+      return;
+    }
+    this.messages.push({ role: 'system', content: plan.instruction });
+    this.branchStopWhen = plan.stopWhen;
+  }
+
   /** Is this finish worth a read-back? Only a real arrangement, only once. */
   shouldReadBack(args = {}) {
     if (this.config.readBackBeforeAgree === false) return false;
@@ -509,6 +540,7 @@ export class CallSession {
       request: this.job.request ?? null,
       budgetHit: this.budgetHit ?? null,
       guardrails: this.guardrails,
+      branch: this.branch,
       latency: summarizeLatency(this.timings),
       relayError: this.lastRelayError ?? null,
     });
