@@ -1,6 +1,8 @@
 import { estimateCallCost } from './pricing.js';
 import { LANGUAGE_CODES, languageProfile, resolveLanguage } from './languages.js';
 import { validateResultAgainstRequest } from './contract.js';
+import { TONES, toneProfile } from './tone.js';
+import { parsePronunciation } from './pronounce.js';
 
 export const OBJECTIVES = ['book_table', 'ask_question'];
 export const OUTCOMES = [
@@ -61,6 +63,13 @@ export function parseCallRequest(body = {}) {
     errors.push(`Unsupported language "${body.language}". Supported: ${LANGUAGE_CODES.join(', ')}.`);
   }
 
+  const tone = String(body.tone ?? 'warm').trim().toLowerCase();
+  if (body.tone != null && !TONES.includes(tone)) {
+    errors.push(`Unsupported tone "${body.tone}". Supported: ${TONES.join(', ')}.`);
+  }
+  const pronunciation = parsePronunciation(body.pronounce);
+  if (!pronunciation.ok) errors.push(...pronunciation.errors);
+
   if (errors.length) return { ok: false, errors };
 
   return {
@@ -87,6 +96,8 @@ export function parseCallRequest(body = {}) {
         accept_alternative_date: body.constraints?.accept_alternative_date === true,
       },
       language: resolveLanguage(languageCode)?.code ?? 'en',
+      tone: toneProfile(tone).name,
+      pronounce: pronunciation.map,
       budget: parseBudget(body.budget),
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
       callback_secret: typeof body.callback_secret === 'string' ? body.callback_secret : null,

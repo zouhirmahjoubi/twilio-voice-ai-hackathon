@@ -6,6 +6,9 @@ export const INBOUND_MARK = '[agent:inbound]';
 export const EXTRACT_MARK = '[agent:extract]';
 export const BUSINESS_MARK = '[agent:business-sim]';
 
+import { toneProfile } from '../tone.js';
+import { pronunciationRules } from '../pronounce.js';
+
 export function outboundSystemPrompt({ request, today, language }) {
   const { details, business, constraints } = request;
   const goal =
@@ -39,6 +42,7 @@ LANGUAGE
 ${language?.instruction ?? 'Speak English.'}
 
 HOW TO TALK
+- Tone: ${toneProfile(request.tone).instruction}
 - One or two short sentences per turn. This is speech: no lists, no markdown, no emoji, no URLs, no stage directions.
 - Say only your own line. Never write the other person's words, never answer your own question, never continue the dialogue for them.
 - Speak numbers as words: "eight pm", "two people", "reference four four seven one".
@@ -49,7 +53,7 @@ HOW TO TALK
 - If you do not know something, say you will check with ${details.name ?? 'the requester'}. Never invent a price, a policy or a confirmation number.
 - If you reach voicemail, do not leave a booking. Say you will call back and call finish_call with outcome voicemail.
 
-BEFORE YOU HANG UP
+${pronunciationRules(request.pronounce)}BEFORE YOU HANG UP
 Work through this list out loud before you call finish_call:
 1. The day and the time, repeated back to them.
 2. The number of people.
@@ -116,6 +120,7 @@ LANGUAGE
 ${language?.instruction ?? 'Speak English.'}
 
 HOW TO TALK
+- Tone: ${toneProfile(request.tone).instruction}
 - One or two short sentences per turn. No lists, no markdown, no emoji.
 - Speak phone numbers in small groups: "four one five, five five five, zero one two three".
 - Never invent a phone number, a price or a policy. If you do not know, say so.

@@ -286,6 +286,17 @@ A phone call is mostly awkward moments. These are handled in code, not left to t
 - **Nothing is invented.** Before a line is accepted, its prices, clock times and availability statements are checked against what the person said and what the request already contained. A claim that appears nowhere is corrected out loud ("Sorry, let me not guess on that") and listed in `result.guardrails`. It catches numbers and availability statements, not paraphrase.
 - **The arrangement is read back before it is agreed.** When the model reports a settled booking, the agent says "Let me read that back: January 2nd, 8 pm, 2, Zouhir. Have I got that right?" and waits. A yes closes the call; a correction ("no, make it four people") keeps it going and the read-back happens again. Turn it off with `READ_BACK_BEFORE_AGREE=false` or `read_back: false` on the request.
 
+### Tone and pronunciation
+
+A garage and a dental clinic do not want the same voice, and the first sentence is where a robocall gives itself away.
+
+```json
+{ "tone": "terse", "pronounce": { "Chez Amine": "shay ah-meen" } }
+```
+
+- `tone` is `terse`, `warm` (default) or `formal`. Each is one rule in the prompt: sentence length, pleasantries, contractions. Nothing else changes.
+- `pronounce` maps a word to how it is said. The prompt tells the model to use the spoken form, and every line this service speaks itself is substituted before it reaches the voice. Text the model streams is not substituted, because a word can split across tokens. Conversation Relay has no pronunciation dictionary parameter (checked 2026-12-27), so this is the honest way to do it.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -358,7 +369,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-74 tests, no network, no account:
+78 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -381,6 +392,8 @@ npm test
 - a price the person never mentioned is caught, and one they said in words is not
 - the arrangement is read back in spoken form, a yes closes the call, a correction does not
 - a model that invents a price is corrected out loud and the result carries the claim
+- a tone reaches the prompt, and an unknown tone is refused
+- the pronunciation dictionary is validated and replaces whole words only
 
 ### Running a call without a phone or a model
 

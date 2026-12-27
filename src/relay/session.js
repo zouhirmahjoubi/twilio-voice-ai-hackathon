@@ -10,6 +10,7 @@ import {
   closingLine,
 } from '../speech.js';
 import { unsupportedClaims, readBackLine } from '../guardrails.js';
+import { applyPronunciation } from '../pronounce.js';
 
 /**
  * One live phone conversation.
@@ -303,7 +304,8 @@ export class CallSession {
     if (!text || this.finished) return;
     // The caller hears the normalised text; the transcript keeps what was meant,
     // so a human reading it later sees "AI assistant", not "A I assistant".
-    this.sink.send({ type: 'text', token: normalizeForSpeech(text), last: true, interruptible: true });
+    const spokenText = applyPronunciation(text, this.job.request?.pronounce);
+    this.sink.send({ type: 'text', token: normalizeForSpeech(spokenText), last: true, interruptible: true });
     this.record('agent', text, extra);
     this.messages.push({ role: 'assistant', content: text });
   }
