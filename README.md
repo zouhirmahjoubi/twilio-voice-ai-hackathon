@@ -281,6 +281,7 @@ The first number is dialled straight away. When that call finishes, the chain ch
 A phone call is mostly awkward moments. These are handled in code, not left to the prompt:
 
 - **Hold has a ceiling.** Hold music and "please wait" announcements are recognised in English, French and Arabic. The agent says it will hold, and after `HOLD_MAX_SECONDS` (default 120) it gives up and reports `budget_hit: "hold_timeout"`. Hold time is where minutes quietly burn.
+- **The agent can choose silence.** A `stay_silent` tool lets the model say nothing when a pause would let the person finish. Agents that must fill every silence talk over people.
 - **A quiet line gets one nudge.** After twelve seconds of silence the agent asks "Are you still there?", and if there is still nothing it ends the call as `silence`.
 - **Goodbyes end the call.** A closing line in any of the three languages ends the call instead of looping "bye", "bye", "bye".
 - **Nothing is invented.** Before a line is accepted, its prices, clock times and availability statements are checked against what the person said and what the request already contained. A claim that appears nowhere is corrected out loud ("Sorry, let me not guess on that") and listed in `result.guardrails`. It catches numbers and availability statements, not paraphrase.
@@ -369,7 +370,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-78 tests, no network, no account:
+79 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model

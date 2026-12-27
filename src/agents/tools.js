@@ -88,3 +88,13 @@ export const REQUEST_CALL_TOOL = {
     },
   },
 };
+
+export const STAY_SILENT_TOOL = {
+  type: 'function',
+  function: {
+    name: 'stay_silent',
+    description:
+      'Say nothing this turn and keep listening. Use it when the right move is silence: the person is thinking, or a pause would let them finish. Call it with no text.',
+    parameters: { type: 'object', properties: {}, required: [] },
+  },
+};

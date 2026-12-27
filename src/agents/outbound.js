@@ -1,6 +1,6 @@
 import { outboundSystemPrompt, extractionPrompt, greetingFor } from './prompts.js';
 import { languageProfile } from '../languages.js';
-import { FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, ASK_REQUESTER_TOOL } from './tools.js';
+import { FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, ASK_REQUESTER_TOOL, STAY_SILENT_TOOL } from './tools.js';
 import { askRequester } from '../requester.js';
 import { parseJsonLoose } from '../result.js';
 
@@ -24,8 +24,8 @@ export function createOutboundAgent({ job, llm, config, onFinished, logger = con
     systemPrompt: outboundSystemPrompt({ request, today, language }),
     // The requester tool only appears when there is somewhere to ask.
     tools: request.requester?.url
-      ? [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, ASK_REQUESTER_TOOL]
-      : [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL],
+      ? [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, STAY_SILENT_TOOL, ASK_REQUESTER_TOOL]
+      : [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, STAY_SILENT_TOOL],
     greeting,
 
     async handleToolCall(name, args, { session }) {
@@ -50,6 +50,9 @@ export function createOutboundAgent({ job, llm, config, onFinished, logger = con
             ? `Let me confirm. ${result.answer}.`
             : 'Let me check that with the person I am calling for.',
         };
+      }
+      if (name === 'stay_silent') {
+        return { silent: true };
       }
       if (name === 'finish_call') {
         return { finish: true };

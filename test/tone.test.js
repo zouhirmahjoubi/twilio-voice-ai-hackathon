@@ -51,3 +51,38 @@ test('the pronunciation dictionary is validated and used', () => {
   assert.match(prompt, /Say "Chez Amine" as "shay ah-meen"/);
   assert.match(pronunciationRules({}), /^$/);
 });
+
+test('the agent can choose to say nothing', async () => {
+  const { createStore } = await import('../src/store.js');
+  const { createOutboundAgent } = await import('../src/agents/outbound.js');
+  const { CallSession } = await import('../src/relay/session.js');
+  const { config } = await import('../src/config.js');
+
+  const store = createStore({ dataDir: null });
+  const request = parseCallRequest(booking).request;
+  const job = store.create({ request, direction: 'outbound' });
+  const spoken = [];
+  const sink = { send: (m) => spoken.push(m), sendDigits() {}, end() {} };
+  const llm = {
+    model: 'silent-model',
+    usage: {},
+    async stream() {
+      return { text: '', toolCalls: [{ id: 't1', name: 'stay_silent', arguments: '{}' }], usage: {} };
+    },
+    async complete() {
+      return { text: JSON.stringify({ outcome: 'incomplete', success: false }), toolCalls: [] };
+    },
+  };
+  const quiet = { log() {}, warn() {}, error() {} };
+  const agent = createOutboundAgent({ job, llm, config: { ...config, callTimeoutSeconds: 30 }, onFinished: async () => {}, logger: quiet });
+  const session = new CallSession({ job, agent, llm, sink, config: { ...config, callTimeoutSeconds: 30 }, store, onFinished: agent.onFinished, logger: quiet });
+
+  await session.start();
+  const before = spoken.filter((m) => m.type === 'text').length;
+  await session.onPrompt('Hmm, let me think for a second.');
+  await session.turnChain;
+  assert.equal(spoken.filter((m) => m.type === 'text').length, before, 'nothing new was spoken');
+  assert.ok(session.transcript.some((t) => t.role === 'system' && /stayed silent/.test(t.text)));
+  assert.ok(agent.tools.some((tool) => tool.function.name === 'stay_silent'));
+  await session.finish('test');
+});

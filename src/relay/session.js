@@ -360,6 +360,12 @@ export class CallSession {
         await this.finish('tool_call');
         return true;
       }
+      if (handled?.silent) {
+        // Deliberate silence: agents that must fill every pause talk over people.
+        this.record('system', 'stayed silent on purpose');
+        this.armIdleTimer();
+        return true;
+      }
       if (handled?.say) this.say(handled.say);
       if (handled?.spoken) this.record('agent', handled.spoken);
     }
