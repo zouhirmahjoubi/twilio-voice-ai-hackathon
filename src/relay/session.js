@@ -1,6 +1,6 @@
 import { normalizeResult } from '../result.js';
 import { decisionForError } from '../errors.js';
-import { normalizeForSpeech, normalizeToken, isFarewell } from '../speech.js';
+import { normalizeForSpeech, normalizeToken, isFarewell, isHoldPhrase } from '../speech.js';
 
 /**
  * One live phone conversation.
@@ -86,6 +86,23 @@ export class CallSession {
     this.turnCount += 1;
     this.record('person', utterance);
     this.messages.push({ role: 'user', content: utterance });
+
+    // Hold music and "please wait" announcements. A caller agent that sits on
+    // hold silently burns minutes, so the wait has a ceiling.
+    if (isHoldPhrase(utterance)) {
+      this.holdStartedAt = this.holdStartedAt ?? Date.now();
+      const waitedSeconds = Math.round((Date.now() - this.holdStartedAt) / 1000);
+      if (waitedSeconds >= this.config.holdMaxSeconds) {
+        this.budgetHit = 'hold_timeout';
+        this.record('system', `held ${waitedSeconds}s, giving up`);
+        await this.finish('hold_timeout');
+        return;
+      }
+      this.say("Sure, I'll hold.");
+      this.armIdleTimer();
+      return;
+    }
+    this.holdStartedAt = null;
 
     if (this.turnCount > 24) {
       await this.wrapUp("I'm sorry, I have to end the call here. Thank you. Goodbye.");

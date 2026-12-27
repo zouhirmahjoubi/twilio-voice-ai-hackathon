@@ -451,6 +451,11 @@ export function livePage({ job }) {
 <h2>Turns</h2>
 <div class="panel" id="turns"><p class="muted">Nothing said yet.</p></div>
 
+<div class="row" style="margin-top:12px">
+  <button id="takeover">Request a take-over</button>
+  <span class="hint" id="takeover-note"></span>
+</div>
+
 <h2>Fields so far</h2>
 <div class="panel"><dl class="grid" id="fields"><dt>Reference</dt><dd id="f-reference">-</dd><dt>Date</dt><dd id="f-date">-</dd><dt>Time</dt><dd id="f-time">-</dd><dt>Party size</dt><dd id="f-party">-</dd><dt>Name</dt><dd id="f-name">-</dd></dl></div>
 
@@ -498,6 +503,13 @@ async function tick() {
   }
   setTimeout(tick, 1000);
 }
+
+document.getElementById('takeover').addEventListener('click', async () => {
+  const note = document.getElementById('takeover-note');
+  const res = await fetch('/api/calls/' + encodeURIComponent(callId) + '/takeover', { method: 'POST' });
+  const data = await res.json();
+  note.textContent = data.handoff_requested ? data.detail : (data.detail || 'That call is not live.');
+});
 
 tick();
 </script>`,

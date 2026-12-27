@@ -231,7 +231,8 @@ Other endpoints:
 | `GET` | `/api/calls` | Recent calls. |
 | `GET` | `/r/:id` | Human-readable page for one call. |
 | `GET` | `/live` | Calls in flight, and recent ones. |
-| `GET` | `/live/:id` | One call as it happens: turns, fields collected, elapsed time, running cost. |
+| `GET` | `/live/:id` | One call as it happens: turns, fields collected, elapsed time, running cost, and a take-over button. |
+| `POST` | `/api/calls/:id/takeover` | Tells a live agent that a person wants to speak. The audio bridge itself needs Twilio conference minutes, which this build does not buy. |
 | `GET` | `/healthz` | Runtime: Twilio configured or not, model, public URL. |
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
@@ -324,7 +325,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-59 tests, no network, no account:
+61 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model

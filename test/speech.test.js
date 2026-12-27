@@ -30,3 +30,10 @@ test('a closing line ends the call, in any of the three languages', async () => 
   assert.equal(isFarewell('Merci beaucoup, au revoir.'), true);
   assert.equal(isFarewell('Two at eight works. And the name?'), false);
 });
+
+test('hold music is recognised in three languages', async () => {
+  const { isHoldPhrase } = await import('../src/speech.js');
+  assert.equal(isHoldPhrase('Please hold, all of our agents are busy.'), true);
+  assert.equal(isHoldPhrase('الرجاء الانتظار'), true);
+  assert.equal(isHoldPhrase('Two at eight works.'), false);
+});

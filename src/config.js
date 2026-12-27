@@ -69,6 +69,8 @@ export const config = {
   // Twilio answers a burst with error 64109 and drops the call; a queue makes it
   // wait instead.
   maxConcurrentCalls: num(process.env.MAX_CONCURRENT_CALLS, 4),
+  // How long the agent will sit on hold before giving up and reporting back.
+  holdMaxSeconds: num(process.env.HOLD_MAX_SECONDS, 120),
   ringTimeoutSeconds: num(process.env.RING_TIMEOUT_SECONDS, 25),
 
   dataDir: path.resolve(process.cwd(), str(process.env.DATA_DIR, 'data')),

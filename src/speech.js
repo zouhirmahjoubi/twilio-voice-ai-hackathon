@@ -27,6 +27,18 @@ const FAREWELLS = [
   'au revoir', 'bonne journée', 'bonne soirée', 'à bientôt',
 ];
 
+const HOLD_PHRASES = [
+  'please hold', 'hold on', 'one moment please', 'your call is important',
+  'all of our agents are busy', 'please stay on the line', 'musique', 'attendez',
+  'الرجاء الانتظار', 'انتظر لحظة', 'جميع موظفينا مشغولون',
+];
+
+/** Is the other side putting us on hold? Hold time is where minutes burn. */
+export function isHoldPhrase(text) {
+  const lower = String(text ?? '').toLowerCase();
+  return HOLD_PHRASES.some((phrase) => lower.includes(phrase));
+}
+
 /** Does this reply end the call? Models loop on goodbyes otherwise. */
 export function isFarewell(text) {
   const tail = String(text ?? '').trim().toLowerCase().slice(-80);

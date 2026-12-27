@@ -190,3 +190,27 @@ test('an Arabic word inside an English reply is spoken in Arabic', async () => {
   assert.equal(speechLangFor('Zouhir', 'en'), null);
   assert.equal(speechLangFor('زهير', 'ar'), null);
 });
+
+test('the agent says it will hold, and gives up when the wait runs long', async () => {
+  const store = createStore({ dataDir: null });
+  const job = buildJob(store);
+  const llm = createMockLLM();
+  const sink = new MemorySink();
+  const agent = createOutboundAgent({ job, llm, config, onFinished: async () => {}, logger: quiet });
+  const session = new CallSession({
+    job,
+    agent,
+    llm,
+    sink,
+    config: { ...config, holdMaxSeconds: 0 },
+    store,
+    onFinished: agent.onFinished,
+    logger: quiet,
+  });
+
+  await session.start();
+  await session.onPrompt('Please hold, all of our agents are busy.');
+  assert.equal(session.finished, true);
+  const result = store.get(job.id).result;
+  assert.equal(result.budget_hit, 'hold_timeout');
+});

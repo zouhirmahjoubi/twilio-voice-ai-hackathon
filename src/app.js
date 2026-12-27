@@ -456,6 +456,24 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     }
   });
 
+  /**
+   * A person wants to take over a live call. The agent is told, so it can say
+   * so out loud; the audio bridge itself needs Twilio conference minutes, which
+   * this build does not spend.
+   */
+  app.post('/api/calls/:id/takeover', requireApiKey, (req, res) => {
+    const session = liveSessions.get(req.params.id);
+    if (!session) return res.status(409).json({ error: 'not_live', detail: 'That call is not in progress.' });
+    session.injectContext(
+      'The person who asked for this call wants to speak directly. Tell them a person will join shortly, then stop negotiating and wait.',
+    );
+    return res.json({
+      handoff_requested: true,
+      call_id: req.params.id,
+      detail: 'The agent has been told. Bridging the audio needs Twilio conference minutes, which this build does not buy.',
+    });
+  });
+
   app.post('/api/calls/:id/context', requireApiKey, (req, res) => {
     const session = liveSessions.get(req.params.id);
     if (!session) return res.status(409).json({ error: 'not_live', detail: 'That call is not in progress.' });
