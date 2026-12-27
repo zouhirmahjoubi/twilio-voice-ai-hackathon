@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Call Relay — try the phone agent in your browser</title>
+<meta name="description" content="An AI agent that phones a business and comes back with a structured answer. Try the conversation in your browser; the phone leg needs a Twilio number." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📞</text></svg>" />
+<link rel="stylesheet" href="./web/style.css" />
+</head>
+<body>
+<div class="wrap">
+  <h1>Call Relay</h1>
+  <p class="lede">
+    A phone API for agents. An agent asks for a table to be booked; the service makes a real call, holds the conversation out loud, and returns the outcome as structured data: success, time, name, confirmation reference.
+  </p>
+
+  <div class="panel">
+    <strong>You are the restaurant.</strong> Press start and the agent calls you. Answer as the person who picks up the phone: "Chez Amine, good evening." Then play along, or refuse, or offer another time and see what comes back.
+    <p class="hint" style="margin:10px 0 0">
+      This page runs the same session engine, prompts and result extraction as the phone line, in your browser, against your own model key. Nothing is sent anywhere else. The phone leg needs a funded Twilio account and a number; see the <a href="https://github.com/zouhirmahjoubi/twilio-voice-ai-hackathon#readme">README</a>.
+    </p>
+  </div>
+
+  <h2>1. Your model key</h2>
+  <div class="panel">
+    <dl class="grid">
+      <dt>API key</dt>
+      <dd><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_… (kept in this tab only)" /></dd>
+      <dt>Base URL</dt>
+      <dd><input id="base-url" spellcheck="false" /></dd>
+      <dt>Model</dt>
+      <dd><input id="model" spellcheck="false" /></dd>
+      <dt>Reasoning</dt>
+      <dd><input id="reasoning" spellcheck="false" value="low" placeholder="low, medium, high, or blank" /></dd>
+    </dl>
+    <p class="hint" style="margin:12px 0 0">
+      Defaults to Groq, which has a free tier and answers fast enough for voice. Any OpenAI-compatible endpoint works: OpenAI, OpenRouter, Together, a local vLLM or Ollama. The key stays in this page; it is sent only to the endpoint above.
+    </p>
+  </div>
+
+  <h2>2. What to ask for</h2>
+  <div class="panel">
+    <dl class="grid">
+      <dt>Business</dt><dd><input id="f-business" value="Chez Amine" /></dd>
+      <dt>Party size</dt><dd><input id="f-party" value="2" /></dd>
+      <dt>Date</dt><dd><input id="f-date" value="2027-01-02" /></dd>
+      <dt>Time</dt><dd><input id="f-time" value="20:00" /></dd>
+      <dt>Name</dt><dd><input id="f-name" value="Zouhir" /></dd>
+      <dt>Alternatives</dt>
+      <dd><label class="hint"><input id="f-alternatives" type="checkbox" checked style="width:auto" /> accept a different time if the exact one is taken</label></dd>
+    </dl>
+  </div>
+
+  <h2>3. The call</h2>
+  <div class="panel">
+    <div class="row" style="margin-bottom:12px">
+      <button id="start" class="primary">Start the call</button>
+      <button id="hangup" disabled>Hang up</button>
+      <span id="status" class="pill gray">Not started</span>
+    </div>
+    <div id="log"><p class="hint">The agent's first line appears here.</p></div>
+    <div id="composer" hidden style="margin-top:12px">
+      <textarea id="say" rows="2" placeholder="What the person on the phone says. Enter sends, Shift+Enter for a new line."></textarea>
+      <div class="row" style="margin-top:8px"><button id="send">Send</button></div>
+    </div>
+  </div>
+
+  <div id="result"></div>
+
+  <h2>What this is</h2>
+  <div class="panel">
+    <p style="margin:0 0 10px">
+      The phone version uses Twilio Conversation Relay: Twilio answers the call, turns speech into text, plays the agent's replies back, and handles interruptions. This service does the thinking, and turns the conversation into the result object you see above.
+    </p>
+    <p style="margin:0" class="hint">
+      Built for the Twilio Voice AI Hackathon, Track 1. Source, tests and the server: <a href="https://github.com/zouhirmahjoubi/twilio-voice-ai-hackathon">github.com/zouhirmahjoubi/twilio-voice-ai-hackathon</a>. MIT licensed.
+    </p>
+  </div>
+</div>
+<script type="module" src="./web/app.js"></script>
+</body>
+</html>

@@ -26,7 +26,7 @@ const parsed = parseCallRequest({
   to: '+14155550123',
   objective: 'book_table',
   business: { name: 'Chez Amine' },
-  details: { party_size: 2, date: '2026-01-02', time: '20:00', name: 'Zouhir' },
+  details: { party_size: 2, date: '2027-01-02', time: '20:00', name: 'Zouhir' },
 });
 const job = store.create({ request: parsed.request, direction: 'outbound' });
 store.update(job.id, { greeting: 'Hi, this is an AI assistant calling for Zouhir. I would like to book a table for two on Friday, January 2 at eight pm.' });

@@ -10,7 +10,7 @@ import { normalizeResult } from '../result.js';
  * structured result.
  */
 export class CallSession {
-  constructor({ job, agent, llm, sink, config, store, onFinished, logger = console }) {
+  constructor({ job, agent, llm, sink, config, store, onFinished, logger = console, onError = null }) {
     this.job = job;
     this.id = job.id;
     this.agent = agent;
@@ -20,6 +20,7 @@ export class CallSession {
     this.store = store;
     this.onFinished = onFinished;
     this.logger = logger;
+    this.onError = onError;
 
     this.messages = [{ role: 'system', content: agent.systemPrompt }];
     this.transcript = [];    this.startedAt = new Date().toISOString();
@@ -93,14 +94,17 @@ export class CallSession {
 
     try {
       const reply = await this.llm.stream({
-        messages: this.messages,
+        messages: this.buildMessages(),
         tools: this.agent.tools,
         signal: controller.signal,
         onToken: (token) => {
           if (this.finished) return;
+          // Text-to-speech would read asterisks and hashes out loud.
+          const clean = token.replace(/[*_`#]+/g, '');
+          if (!clean) return;
           spoke = true;
           clearTimeout(fillerTimer);
-          this.sink.send({ type: 'text', token, last: false, interruptible: true });
+          this.sink.send({ type: 'text', token: clean, last: false, interruptible: true });
         },
       });
 
@@ -108,8 +112,9 @@ export class CallSession {
       if (this.finished) return;
       if (spoke) this.sink.send({ type: 'text', token: '', last: true });
       if (reply.text) {
-        this.record('agent', reply.text);
-        this.messages.push({ role: 'assistant', content: reply.text });
+        const spoken = cleanSpokenText(reply.text);
+        this.record('agent', spoken);
+        this.messages.push({ role: 'assistant', content: spoken });
       }
 
       const done = await this.runToolCalls(reply.toolCalls);
@@ -118,11 +123,21 @@ export class CallSession {
       clearTimeout(fillerTimer);
       if (controller.signal.aborted) return; // caller barged in; their next turn carries the intent
       this.logger.error(`[call ${this.id}] turn failed:`, err.message);
-      this.say("Sorry, I didn't catch that. Could you say it again?");
+      this.onError?.(err.message);
+      this.say('Sorry, I had trouble hearing that. Could you say it again?');
       this.armIdleTimer();
     } finally {
       if (this.activeController === controller) this.activeController = null;
     }
+  }
+
+  /**
+   * The system prompt plus the last few turns. A phone call is short; sending
+   * the whole history every turn grows the prompt and the latency with it.
+   */
+  buildMessages() {
+    const [system, ...rest] = this.messages;
+    return [system, ...rest.slice(-12)];
   }
 
   /** Caller started talking over us. Stop the model and stop the audio. */
@@ -217,14 +232,15 @@ export class CallSession {
     this.activeController?.abort();
     this.endedAt = new Date().toISOString();
 
-    let raw = this.pendingResult;
-    if (!raw) {
-      try {
-        raw = await this.agent.finalize({ transcript: this.transcript, reason, pending: this.pendingResult });
-      } catch (err) {
-        this.logger.error(`[call ${this.id}] extraction failed:`, err.message);
-        raw = { outcome: 'incomplete', notes: `Could not extract a result: ${err.message}` };
-      }
+    // Always finalize, even when finish_call already reported the outcome: the
+    // extraction pass adds the summary, a confidence score, and a sanity check
+    // on the dates the model thought it heard.
+    let raw;
+    try {
+      raw = await this.agent.finalize({ transcript: this.transcript, reason, pending: this.pendingResult });
+    } catch (err) {
+      this.logger.error(`[call ${this.id}] extraction failed:`, err.message);
+      raw = this.pendingResult ?? { outcome: 'incomplete', notes: `Could not extract a result: ${err.message}` };
     }
 
     const seconds = Math.max(
@@ -258,6 +274,19 @@ export class CallSession {
     await this.onFinished?.(result, this.job);
     return result;
   }
+}
+
+/**
+ * Models occasionally keep going after their own line and write the other
+ * person's reply too. Only the first paragraph is ours to say.
+ */
+function cleanSpokenText(text) {
+  return String(text)
+    .split(/\n\s*\n/)[0]
+    .replace(/^\s*(AGENT|ASSISTANT)\s*:\s*/i, '')
+    .replace(/[*_`#]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function usageDelta(start = {}, end = {}) {

@@ -48,6 +48,9 @@ export const config = {
     maxTokens: num(process.env.LLM_MAX_TOKENS, 220),
     temperature: num(process.env.LLM_TEMPERATURE, 0.5),
     timeoutMs: num(process.env.LLM_TIMEOUT_MS, 20000),
+    // Reasoning models (gpt-oss, Qwen3) spend latency thinking. "low" keeps a
+    // voice turn short. Ignored by models that do not reason.
+    reasoningEffort: str(process.env.LLM_REASONING_EFFORT, ''),
   },
 
   apiKey: str(process.env.API_KEY),

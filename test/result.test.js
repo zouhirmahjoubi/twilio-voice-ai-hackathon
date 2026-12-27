@@ -6,7 +6,7 @@ const valid = {
   to: '+1 (415) 555-0123',
   objective: 'book_table',
   business: { name: 'Chez Amine' },
-  details: { party_size: 2, date: '2026-01-02', time: '20:00', name: 'Zouhir' },
+  details: { party_size: 2, date: '2027-01-02', time: '20:00', name: 'Zouhir' },
 };
 
 test('accepts a complete booking request and normalises the number', () => {

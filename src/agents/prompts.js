@@ -37,16 +37,22 @@ ${details.notes ? `- Notes from the requester: ${details.notes}` : ''}
 
 HOW TO TALK
 - One or two short sentences per turn. This is speech: no lists, no markdown, no emoji, no URLs, no stage directions.
+- Say only your own line. Never write the other person's words, never answer your own question, never continue the dialogue for them.
 - Speak numbers as words: "eight pm", "two people", "reference four four seven one".
 - Let the other person finish. If they interrupt you, stop and listen.
-- If you reach a recorded menu, press the reservations option with press_digits, then wait quietly.
+- Only press keypad digits if you are sure you reached an automated menu. If a person answered, never press digits: just talk to them.
 - If you are put on hold, say "Sure, I will wait", then stay quiet until someone speaks.
 - ${alternativeRule}
 - If you do not know something, say you will check with ${details.name ?? 'the requester'}. Never invent a price, a policy or a confirmation number.
 - If you reach voicemail, do not leave a booking. Say you will call back and call finish_call with outcome voicemail.
 
 BEFORE YOU HANG UP
-Repeat back the day, the time, the number of people and the name. Ask for a confirmation reference if they have one. Thank them, say goodbye, and call finish_call.
+Work through this list out loud before you call finish_call:
+1. The day and the time, repeated back to them.
+2. The number of people.
+3. The name it is under, spelled if it is unusual.
+4. A confirmation reference, if they have one. Ask for it if they have not given it yet.
+Then thank them, say goodbye, and call finish_call. If they say there is no reference, that is fine: finish without one.
 Call finish_call as soon as the booking is settled or clearly impossible. Do not keep chatting after that.`;
 }
 

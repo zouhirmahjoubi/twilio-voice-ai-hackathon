@@ -51,22 +51,26 @@ export function createOutboundAgent({ job, llm, config, onFinished, logger = con
         };
       }
 
+      // Run this even when finish_call already gave us the outcome: it fills in
+      // the plain-English summary and a confidence score.
+      const extractionMessages = [
+        { role: 'system', content: extractionPrompt({ request, transcript }) },
+        { role: 'user', content: 'Return the JSON object for the call above.' },
+      ];
       let extracted = null;
-      try {
-        // Run this even when finish_call already gave us the outcome: it fills
-        // in the plain-English summary and a confidence score.
-        const reply = await llm.complete({
-          messages: [{ role: 'system', content: extractionPrompt({ request, transcript }) }],
-          jsonMode: true,
-          temperature: 0,
-          maxTokens: 500,
-        });
-        extracted = parseJsonLoose(reply.text);
-      } catch (err) {
-        logger.error(`[call ${job.id}] extraction call failed:`, err.message);
+      for (const jsonMode of [true, false]) {
+        try {
+          const reply = await llm.complete({ messages: extractionMessages, jsonMode, temperature: 0, maxTokens: 600 });
+          extracted = parseJsonLoose(reply.text);
+          if (extracted) break;
+          logger.warn(`[call ${job.id}] extraction returned no JSON (jsonMode=${jsonMode})`);
+        } catch (err) {
+          // Some providers reject structured output outright; try once without it.
+          logger.warn(`[call ${job.id}] extraction failed (jsonMode=${jsonMode}): ${err.message}`);
+        }
       }
 
-      const merged = mergeExtraction(extracted ?? {}, pending ?? {});
+      const merged = mergeExtraction(extracted ?? {}, pending ?? {}, request.details?.date ?? null);
       return { ...merged, extractionSource: pending ? 'tool_call_plus_extraction' : 'transcript_extraction' };
     },
   };
@@ -80,7 +84,11 @@ export function buildGreeting(request) {
   return `Hi, this is an AI assistant calling with a quick question about ${request.business?.name ?? 'your business'}.`;
 }
 
-function mergeExtraction(extracted, pending) {
+function isPastDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? '')) && String(value) < new Date().toISOString().slice(0, 10);
+}
+
+function mergeExtraction(extracted, pending, requestDate = null) {
   const confirmation = {
     reference: pick(pending.reference, extracted.confirmation?.reference),
     date: pick(pending.date, extracted.confirmation?.date),
@@ -90,6 +98,21 @@ function mergeExtraction(extracted, pending) {
     notes: pick(pending.notes, extracted.confirmation?.notes),
   };
   const outcome = pick(pending.outcome, extracted.outcome) ?? 'incomplete';
+
+  // Models mis-hear years ("January two" becomes this January). A date in the
+  // past is never the booking that was asked for, so fall back to the request.
+  const requestedDate = arguments[0]?.requestDate ?? null;
+  if (confirmation.date && isPastDate(confirmation.date)) {
+    const fallback = extracted.confirmation?.date && !isPastDate(extracted.confirmation.date)
+      ? extracted.confirmation.date
+      : requestedDate;
+    if (fallback) {
+      confirmation.notes = [confirmation.notes, `Model heard ${confirmation.date}; using ${fallback}.`]
+        .filter(Boolean)
+        .join(' ');
+      confirmation.date = fallback;
+    }
+  }
 
   // A "confirmed" booking with no time and no reference is a hallucination far
   // more often than a real booking. Downgrade it and say so.

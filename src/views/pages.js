@@ -85,6 +85,7 @@ export function indexPage({ runtime, calls, baseUrl }) {
     "details": { "party_size": 2, "date": "2026-01-02", "time": "20:00", "name": "Zouhir" }
   }'</pre>
   <span class="muted">Returns 202 with a <code>call_id</code>, or pass <code>"wait": true</code> to hold the request until the result is ready.</span>
+  <p style="margin:14px 0 0"><a href="/simulator"><strong>Try it in the browser &rarr;</strong></a> <span class="muted">no phone, no number: you play the restaurant, the agent calls you.</span></p>
 </div>
 
 <h2>Runtime</h2>
@@ -215,4 +216,191 @@ function escape(value) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+export function simulatorPage({ runtime, defaultRequest }) {
+  const request = JSON.stringify(defaultRequest, null, 2);
+  const modelNote =
+    runtime.llm.provider === 'mock'
+      ? 'This build has no model key, so the agent answers from a scripted stand-in. The plumbing is real; the words are not generated.'
+      : `Model: ${escape(runtime.llm.model)}.`;
+
+  return layout(
+    'Call simulator — Call Relay',
+    `<p><a href="/">&larr; Call Relay</a></p>
+<h1>Call simulator</h1>
+<p class="lede">You are the restaurant. The agent is calling to book a table. Same conversation engine, same result extraction, same structured output as a real phone call. No Twilio number, no phone.</p>
+
+<div class="panel">
+  <dl class="grid" style="grid-template-columns: 120px 1fr">
+    <dt>Business</dt><dd><input id="f-business" value="Chez Amine" /></dd>
+    <dt>Party size</dt><dd><input id="f-party" value="2" size="4" /></dd>
+    <dt>Date</dt><dd><input id="f-date" value="2026-01-02" size="12" /></dd>
+    <dt>Time</dt><dd><input id="f-time" value="20:00" size="8" /></dd>
+    <dt>Name</dt><dd><input id="f-name" value="Zouhir" /></dd>
+  </dl>
+  <p style="margin:14px 0 0">
+    <button id="start">Start the call</button>
+    <button id="end" disabled>Hang up</button>
+    <span id="status" class="muted" style="margin-left:10px">Not started.</span>
+  </p>
+</div>
+
+<div class="panel" id="call-panel" style="min-height:220px">
+  <div id="log"><p class="muted">Press "Start the call" and answer the phone.</p></div>
+  <div id="composer" style="display:none;margin-top:14px">
+    <textarea id="say" rows="2" placeholder="Type what the person on the phone says, then Enter" style="width:100%;background:#0d1319;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit"></textarea>
+  </div>
+</div>
+
+<div id="result"></div>
+
+<p class="muted" style="margin-top:24px">${escape(modelNote)} The phone leg needs a funded Twilio account and a number; see the README.</p>
+
+<style>
+  input { background:#0d1319; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px; font:inherit; }
+  button { background:#1d2836; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 14px; font:inherit; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:#3d5164; }
+  button:disabled { opacity:.45; cursor:default; }
+  .msg { padding:9px 12px; border-radius:10px; margin:8px 0; max-width:78%; white-space:pre-wrap; }
+  .msg.agent { background:#16212c; border:1px solid #22303d; }
+  .msg.you { background:#1b2b1f; border:1px solid #2c4633; margin-left:auto; }
+  .msg .tag { display:block; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:3px; }
+  .typing { color:var(--muted); font-style:italic; }
+</style>
+
+<script>
+const defaultRequest = ${request};
+const $ = (id) => document.getElementById(id);
+let socket = null;
+let agentBubble = null;
+
+function setStatus(text) { $('status').textContent = text; }
+
+function addMessage(who, text) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + who;
+  const tag = document.createElement('span');
+  tag.className = 'tag';
+  tag.textContent = who === 'agent' ? 'Agent (on the phone)' : 'You (restaurant)';
+  el.appendChild(tag);
+  el.appendChild(document.createTextNode(text));
+  $('log').appendChild(el);
+  $('log').scrollIntoView({ block: 'end' });
+  return el;
+}
+
+function buildRequest() {
+  return {
+    to: '+14155550123',
+    objective: 'book_table',
+    business: { name: $('f-business').value || null },
+    details: {
+      party_size: Number($('f-party').value) || null,
+      date: $('f-date').value || null,
+      time: $('f-time').value || null,
+      name: $('f-name').value || null
+    },
+    constraints: { accept_alternative_time: true }
+  };
+}
+
+function start() {
+  if (socket) socket.close();
+  $('log').innerHTML = '';
+  $('result').innerHTML = '';
+  $('start').disabled = true;
+  $('end').disabled = false;
+  $('composer').style.display = 'block';
+  setStatus('Dialling…');
+
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/sim/ws';
+  socket = new WebSocket(url);
+
+  socket.onopen = () => socket.send(JSON.stringify({ type: 'start', request: buildRequest() }));
+
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === 'ready') {
+      setStatus('Connected. ' + message.call_id);
+      return;
+    }
+    if (message.type === 'token') {
+      if (!agentBubble) {
+        agentBubble = addMessage('agent', '');
+        agentBubble.appendChild(document.createTextNode(''));
+        setStatus('Agent is speaking…');
+      }
+      agentBubble.lastChild.textContent += message.text;
+      return;
+    }
+    if (message.type === 'agent_end') {
+      agentBubble = null;
+      setStatus('Your turn.');
+      return;
+    }
+    if (message.type === 'digits') {
+      addMessage('agent', '[pressed ' + message.digits + ']');
+      return;
+    }
+    if (message.type === 'result') {
+      showResult(message.result, message.page_url);
+      return;
+    }
+    if (message.type === 'error') {
+      setStatus(message.message);
+      $('start').disabled = false;
+      $('end').disabled = true;
+      return;
+    }
+  };
+
+  socket.onclose = () => {
+    agentBubble = null;
+    $('start').disabled = false;
+    $('end').disabled = true;
+    setStatus('Call ended.');
+  };
+
+  socket.onerror = () => setStatus('Connection failed. Reload and try again.');
+}
+
+function showResult(result, pageUrl) {
+  $('composer').style.display = 'none';
+  const rows = [
+    ['Reference', result.confirmation && result.confirmation.reference],
+    ['Date', result.confirmation && result.confirmation.date],
+    ['Time', result.confirmation && result.confirmation.time],
+    ['Party size', result.confirmation && result.confirmation.party_size],
+    ['Name', result.confirmation && result.confirmation.name]
+  ].filter((row) => row[1] != null && row[1] !== '');
+  $('result').innerHTML =
+    '<h2>Structured result</h2><div class="panel">' +
+    '<p style="margin:0 0 8px"><span class="pill ' + (result.success ? 'ok' : 'bad') + '">' +
+    (result.success ? 'success' : result.outcome) + '</span> <span class="muted">outcome: ' + result.outcome + '</span></p>' +
+    '<p style="margin:0 0 10px">' + (result.summary || '') + '</p>' +
+    (rows.length ? '<dl class="grid">' + rows.map((row) => '<dt>' + row[0] + '</dt><dd>' + row[1] + '</dd>').join('') + '</dl>' : '') +
+    '<p style="margin:12px 0 0"><a href="' + pageUrl + '">Full transcript and JSON for this call &rarr;</a></p>' +
+    '</div>';
+  setStatus('Call finished.');
+}
+
+$('start').addEventListener('click', start);
+$('end').addEventListener('click', () => { if (socket) socket.close(); });
+$('say').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.shiftKey) return;
+  event.preventDefault();
+  const text = $('say').value.trim();
+  if (!text || !socket || socket.readyState !== 1) return;
+  addMessage('you', text);
+  socket.send(JSON.stringify({ type: 'say', text }));
+  $('say').value = '';
+  setStatus('Agent is thinking…');
+});
+
+if (new URLSearchParams(location.search).get('autostart') === '1') {
+  setTimeout(start, 100);
+}
+</script>`,
+  );
 }

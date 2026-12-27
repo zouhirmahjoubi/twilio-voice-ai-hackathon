@@ -43,7 +43,7 @@ function scriptedReply(messages) {
         success: true,
         confirmation: {
           reference: 'R 4 4 7 1',
-          date: '2026-01-02',
+          date: '2027-01-02',
           time: '20:00',
           party_size: 2,
           name: 'Zouhir',
@@ -83,7 +83,7 @@ function scriptedReply(messages) {
           arguments: JSON.stringify({
             outcome: 'confirmed',
             reference: 'R 4 4 7 1',
-            date: '2026-01-02',
+            date: '2027-01-02',
             time: '20:00',
             party_size: 2,
             name: 'Zouhir',

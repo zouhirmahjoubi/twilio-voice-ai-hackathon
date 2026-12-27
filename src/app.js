@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 
 import { config as defaultConfig, describeRuntime } from './config.js';
@@ -347,6 +349,14 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   });
 
   // ---- pages ----
+
+  // The browser demo is a static page that runs the same session engine on the
+  // visitor's own key. Only these three mounts are public: the repo root also
+  // holds .env on a running install.
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  app.use('/web', express.static(path.join(root, 'web')));
+  app.use('/src', express.static(path.join(root, 'src')));
+  app.get('/demo', (_req, res) => res.sendFile(path.join(root, 'index.html')));
 
   app.get('/', (_req, res) => {
     res.type('html').send(indexPage({ runtime, calls: store.list(25), baseUrl: config.publicBaseUrl }));

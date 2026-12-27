@@ -36,6 +36,12 @@ export function parseCallRequest(body = {}) {
       errors.push('`details.party_size` must be a positive integer for a booking.');
     }
     if (!details.date) errors.push('`details.date` is required (YYYY-MM-DD).');
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(details.date)) {
+      const today = new Date().toISOString().slice(0, 10);
+      if (details.date < today) {
+        errors.push(`\`details.date\` is in the past (${details.date}); today is ${today}.`);
+      }
+    }
     if (!details.time) errors.push('`details.time` is required (24h HH:MM).');
     if (!details.name) errors.push('`details.name` is required: the name to book under.');
   }

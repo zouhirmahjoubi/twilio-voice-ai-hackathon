@@ -40,7 +40,8 @@ export const PRESS_DIGITS_TOOL = {
   type: 'function',
   function: {
     name: 'press_digits',
-    description: 'Press keys on the phone keypad, for an automated menu. Digits 0-9, w for a pause, # and *.',
+    description:
+      'Press keys on a phone keypad. Use it only when a recorded menu is clearly offering options ("press one for reservations"). Never press digits while a person is talking to you.',
     parameters: {
       type: 'object',
       properties: {

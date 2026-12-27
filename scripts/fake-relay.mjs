@@ -103,7 +103,7 @@ async function createDryRunJob(base, args) {
         to: '+14155550123',
         objective: 'book_table',
         business: { name: 'Chez Amine' },
-        details: { party_size: 2, date: '2026-01-02', time: '20:00', name: 'Zouhir' },
+        details: { party_size: 2, date: '2027-01-02', time: '20:00', name: 'Zouhir' },
         dry_run: true,
       };
   const res = await fetch(`${base}/api/calls?dry_run=1`, {

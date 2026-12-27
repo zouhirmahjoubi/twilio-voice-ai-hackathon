@@ -15,10 +15,8 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, config.publicBaseUrl);
-    if (url.pathname !== '/ws') {
-      socket.destroy();
-      return;
-    }
+    // Other upgrade paths belong to other handlers (the browser simulator).
+    if (url.pathname !== '/ws') return;
     if (config.twilio.configured && config.twilio.validateSignature) {
       const signature = req.headers['x-twilio-signature'];
       const absolute = `${config.wsUrl}`;

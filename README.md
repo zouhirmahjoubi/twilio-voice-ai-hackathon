@@ -7,7 +7,7 @@ An agent sends a structured request:
   "to": "+14155550123",
   "objective": "book_table",
   "business": { "name": "Chez Amine" },
-  "details": { "party_size": 2, "date": "2026-01-02", "time": "20:00", "name": "Zouhir" }
+  "details": { "party_size": 2, "date": "2027-01-02", "time": "20:00", "name": "Zouhir" }
 }
 ```
 
@@ -21,12 +21,12 @@ Call Relay makes a real phone call, holds the conversation out loud with whoever
   "success": true,
   "confirmation": {
     "reference": "R-4471",
-    "date": "2026-01-02",
+    "date": "2027-01-02",
     "time": "20:00",
     "party_size": 2,
     "name": "Zouhir"
   },
-  "summary": "Confirmed 2 people at 8 pm on Friday, January 2, reference R-4471.",
+  "summary": "Confirmed 2 people at 8 pm on Saturday, January 2, reference R-4471.",
   "transcript": [ ... ],
   "duration_seconds": 96,
   "cost": { "total_usd": 0.1356 }
@@ -36,6 +36,12 @@ Call Relay makes a real phone call, holds the conversation out loud with whoever
 Plenty of small businesses take bookings only by phone. An agent that can book online stops there; this gives it a phone.
 
 Built for the **Twilio Voice AI Hackathon** on **Twilio Conversation Relay**, Track 1 (The Voice AI Agent).
+
+## Try the conversation in your browser
+
+**https://zouhirmahjoubi.github.io/twilio-voice-ai-hackathon/**
+
+A static page: you play the restaurant, the agent calls you, and the structured result appears at the end. It runs the same session engine, prompts and result extraction as the phone line, in your browser, against a model key you paste in (defaults to Groq, free tier). No Twilio account, no server, nothing to install. The phone leg is separate and needs a funded Twilio account, described below.
 
 ---
 
@@ -51,14 +57,16 @@ What that means, concretely:
 | --- | --- |
 | TwiML webhooks, WebSocket relay, signature validation | Written and exercised by tests |
 | Turn loop, barge-in, silence handling, hang-up | Written and exercised by tests |
-| Model integration (OpenAI-compatible `/chat/completions`, streaming, tool calls) | Written, **never run against a real model** — no API key was available |
+| Model integration (OpenAI-compatible `/chat/completions`, streaming, tool calls) | Exercised in the browser demo against Groq `qwen/qwen3.8-27b`, and the same modules run on the server |
 | Outbound dial through Twilio's REST API | Written, **never run** — no account or number |
 | Answering machine detection path | Written, **never run** |
 | Inbound demo line | Written, **never run** |
 | Result extraction and the structured result object | Exercised against the scripted model |
 | The pages (`/`, `/r/<id>`) | Rendered and checked visually |
 
-The scripted model produces a fixed conversation. It is a test double, not a language model, and the transcript it generates is canned — turn order in the screenshots reflects that script, not a real caller.
+The scripted model produces a fixed conversation. It is a test double, not a language model. The screenshots of `/r/<id>` come from that scripted run; the browser demo is the one that talks to a real model.
+
+On the model: `openai/gpt-oss-20b` on Groq ended the call immediately with `finish_call` on the first turn, three times out of three, at any reasoning effort; `openai/gpt-oss-120b` worked but wrote both sides of the dialogue in one message; `qwen/qwen3.8-27b` held a clean three-turn conversation at 180–400 ms to first token, so that is the default in the browser demo. Model choice is a text field, not a hardcode.
 
 ## How it works
 
@@ -95,6 +103,14 @@ npm install
 cp .env.example .env      # then fill it in
 npm start
 ```
+
+### The browser demo, locally
+
+```bash
+npm start          # then open http://localhost:8080/demo
+```
+
+Or open `index.html` through any static server. It needs no server code: the page imports the same modules from `src/`.
 
 ### With no account and no key (what has actually been run here)
 
@@ -160,12 +176,12 @@ A checklist with the exact console fields is in [docs/running-a-real-call.md](do
 # Fire and forget: 202 with a call_id
 curl -X POST https://your-host/api/calls \
   -H 'content-type: application/json' \
-  -d '{"to":"+14155550123","objective":"book_table","details":{"party_size":2,"date":"2026-01-02","time":"20:00","name":"Zouhir"}}'
+  -d '{"to":"+14155550123","objective":"book_table","details":{"party_size":2,"date":"2027-01-02","time":"20:00","name":"Zouhir"}}'
 
 # Wait for the answer
 curl -X POST 'https://your-host/api/calls?wait=1&timeout=150' \
   -H 'content-type: application/json' \
-  -d '{"to":"+14155550123","objective":"book_table","details":{"party_size":2,"date":"2026-01-02","time":"20:00","name":"Zouhir"}}'
+  -d '{"to":"+14155550123","objective":"book_table","details":{"party_size":2,"date":"2027-01-02","time":"20:00","name":"Zouhir"}}'
 ```
 
 Other endpoints:
