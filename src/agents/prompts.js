@@ -87,7 +87,7 @@ Return exactly this shape:
 
 LANGUAGE
 ${language?.instruction ?? 'Speak English.'}
-Write the "summary" and "notes" fields in ${language?.label ?? 'English'}, not in English when the call was in another language.
+Write the "summary" and "notes" fields in ${language?.label ?? 'English'}, not in English when the call was in another language. For Arabic the summary is one Arabic sentence, for example: "تم تأكيد حجز طاولة لشخصين يوم السبت ٢ يناير على الساعة الثامنة مساءً باسم زهير، رقم التأكيد ٤٤٧١.
 Keep every name, business name and confirmation reference exactly as it was said, in its original script. Never transliterate Arabic into Latin letters, or Latin into Arabic.
 
 RULES

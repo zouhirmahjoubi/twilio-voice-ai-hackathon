@@ -87,3 +87,20 @@ test('an Arabic booking comes back in Arabic, not transliterated', () => {
   assert.equal(result.confirmation.reference, 'R-٤٤٧١');
   assert.match(result.summary, /تم تأكيد/);
 });
+
+test('an Arabic result never comes back with an English summary', () => {
+  const result = normalizeResult(
+    {
+      outcome: 'confirmed',
+      time: '20:00',
+      date: '2027-01-02',
+      party_size: 2,
+      name: 'زهير',
+      reference: '4471',
+      summary: 'Confirmed 2 people at 8 pm, reference 4471.',
+    },
+    { callId: 'call_ar2', seconds: 60, language: 'ar' },
+  );
+  assert.match(result.summary, /[\u0600-\u06FF]/);
+  assert.match(result.summary, /زهير/);
+});

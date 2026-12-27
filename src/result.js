@@ -117,7 +117,7 @@ export function normalizeResult(raw = {}, context = {}) {
     success: outcome === 'confirmed',
     confirmation,
     alternatives,
-    summary: clean(raw.summary) ?? defaultSummary(outcome, confirmation, context.objective),
+    summary: summaryFor(clean(raw.summary), outcome, confirmation, context),
     confidence: typeof raw.confidence === 'number' ? Math.min(1, Math.max(0, raw.confidence)) : null,
     transcript: context.transcript ?? [],
     started_at: context.startedAt ?? null,
@@ -128,6 +128,44 @@ export function normalizeResult(raw = {}, context = {}) {
     model: context.model ?? null,
     extraction: context.extractionSource ?? null,
   };
+}
+
+/**
+ * Arabic results must read as Arabic. Models drift back to English for the
+ * summary even when the whole call was in Arabic, so when the summary has no
+ * Arabic letters the result is rebuilt from the fields that were confirmed.
+ */
+function summaryFor(summary, outcome, confirmation, context) {
+  const language = context.language ?? 'en';
+  if (language === 'ar' && summary && !/[\u0600-\u06FF]/.test(summary)) {
+    return arabicSummary(outcome, confirmation);
+  }
+  return summary ?? defaultSummary(outcome, confirmation, context.objective);
+}
+
+function arabicSummary(outcome, confirmation) {
+  const people = confirmation.party_size ? `${confirmation.party_size} ${confirmation.party_size === 1 ? 'شخص' : 'أشخاص'}` : '';
+  const time = confirmation.time ? `على الساعة ${confirmation.time}` : '';
+  const date = confirmation.date ? `يوم ${confirmation.date}` : '';
+  const reference = confirmation.reference ? `، رقم التأكيد ${confirmation.reference}` : '';
+  switch (outcome) {
+    case 'confirmed':
+      return `تم تأكيد الحجز${people ? ` لـ${people}` : ''}${date ? ` ${date}` : ''}${time ? ` ${time}` : ''}${confirmation.name ? ` باسم ${confirmation.name}` : ''}${reference}.`;
+    case 'alternative_offered':
+      return 'الوقت المطلوب غير متوفر، واقترحوا وقتاً آخر.';
+    case 'declined':
+      return 'رفضوا الطلب.';
+    case 'no_answer':
+      return 'لم يجب أحد على المكالمة.';
+    case 'voicemail':
+      return 'وصلت المكالمة إلى بريد صوتي، ولم تحدث محادثة.';
+    case 'wrong_number':
+      return 'الرقم لا يخص المؤسسة المطلوبة.';
+    case 'failed':
+      return 'لم تتم المكالمة.';
+    default:
+      return 'انتهت المكالمة دون تأكيد الحجز.';
+  }
 }
 
 function defaultSummary(outcome, confirmation, objective) {
