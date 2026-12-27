@@ -23,6 +23,7 @@ import { normalizeTargets, createChain, nextStep, rowForJob, CHAIN_MAX_TARGETS }
 import { callsToCsv, chainToCsv } from './table.js';
 import { usageToday, spendCheck, findDuplicate } from './guard.js';
 import { purgeExpired, deleteCall } from './retention.js';
+import { statusReport, statusPage } from './status.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
 /**
@@ -156,6 +157,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     }
   }
   const runtime = describeRuntime();
+  const startedAt = new Date().toISOString();
 
   // ---- finished-call fan-out: long polls and callbacks ----
   const waiters = new Map();
@@ -828,6 +830,15 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
 
   app.get('/', (_req, res) => {
     res.type('html').send(indexPage({ runtime, calls: store.list(25), baseUrl: config.publicBaseUrl }));
+  });
+
+  /** Uptime, calls today, median response, last five outcomes. No transcripts. */
+  app.get('/status', (_req, res) => {
+    res.type('html').send(statusPage({ report: statusReport({ calls: store.list(200), startedAt, callsEnabled }) }));
+  });
+
+  app.get('/api/status', (_req, res) => {
+    res.json(statusReport({ calls: store.list(200), startedAt, callsEnabled }));
   });
 
   app.get('/live', (_req, res) => {

@@ -247,6 +247,8 @@ Other endpoints:
 | `GET` | `/api/usage` | Calls, minutes and estimated dollars today, against `DAILY_SPEND_CAP_USD`. |
 | `DELETE` | `/api/calls/:id` | Delete one call: transcript, result and any local recording. |
 | `POST` | `/api/maintenance/purge` | Purge calls past `RETENTION_DAYS` (default 30; 0 keeps forever). |
+| `GET` | `/status` | Public status page: uptime, calls today, median response, last five outcomes, no transcripts. |
+| `GET` | `/api/status` | The same numbers as JSON. |
 | `GET` | `/healthz` | Runtime: Twilio configured or not, model, public URL. |
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
@@ -430,7 +432,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-114 tests, no network, no account:
+117 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -463,6 +465,7 @@ npm test
 - a price above the caller's ceiling ends the call with nothing agreed and the amount returned for a decision
 - a call can be deleted, calls past the window are purged with their recordings, and the notice line appears in all three languages when asked
 - every log event is one JSON line with the call id, session id and relay error code
+- the status report counts today, takes the median response and shows the last five outcomes without a transcript
 
 ### Running a call without a phone or a model
 
