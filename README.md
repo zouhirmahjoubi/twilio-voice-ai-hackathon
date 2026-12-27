@@ -238,6 +238,7 @@ Other endpoints:
 | `GET` | `/live` | Calls in flight, and recent ones. |
 | `GET` | `/live/:id` | One call as it happens: turns, fields collected, elapsed time, running cost, and a take-over button. |
 | `POST` | `/api/calls/:id/takeover` | Tells a live agent that a person wants to speak. The audio bridge itself needs Twilio conference minutes, which this build does not buy. |
+| `GET` | `/api/schema` | The published result schema and its version. |
 | `GET` | `/api/recipes` | The six named call recipes, with their stop rules. |
 | `POST` | `/api/plan` | Intent in, plan out: the opening line, the prompt, the stop condition and the result schema. No call, no cost. |
 | `POST` | `/api/chains` | One objective, several numbers: calls them in order and stops at the first complete result. |
@@ -423,6 +424,14 @@ A caller who knows what they want should not have to compose a prompt. `recipe` 
 
 `GET /api/recipes` lists them. The recipe's stop rule becomes the plan's `stopCondition`, so the preview and the call agree. An unknown recipe is refused rather than silently ignored.
 
+### The result is a published contract
+
+`schema/voice-call-result.schema.json` is the JSON Schema for what a call returns, versioned and served at `GET /api/schema`. `src/schema.js` validates against it with no dependency, and two invariants the schema cannot express are checked in code: `success` is true only when the outcome is `confirmed`, and a time is `HH:MM`.
+
+It is written down rather than described because a typed result is the whole promise: a client should be able to generate its types from this file and trust them.
+
+`result_language` asks for the summary in the caller's language even when the call ran in French or Arabic, which is the difference between an API that works across borders and one that works in one.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -495,7 +504,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-152 tests, no network, no account, including 13 golden transcripts:
+157 tests, no network, no account, including 13 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -535,6 +544,7 @@ npm test
 - a negotiation policy reaches the prompt, and the transcript is checked for what was actually asked
 - a chain can rank its calls by time or price, and a failed call never wins
 - a recipe fills what the caller left out, and its stop rule reaches the plan
+- a real result keeps the published schema, and a broken one is told exactly what is wrong
 
 ### Running a call without a phone or a model
 

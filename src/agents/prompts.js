@@ -98,7 +98,7 @@ Return exactly this shape:
 
 LANGUAGE
 ${language?.instruction ?? 'Speak English.'}
-Write the "summary" and "notes" fields in ${language?.label ?? 'English'}, not in English when the call was in another language. For Arabic the summary is one Arabic sentence, for example: "تم تأكيد حجز طاولة لشخصين يوم السبت ٢ يناير على الساعة الثامنة مساءً باسم زهير، رقم التأكيد ٤٤٧١.
+Write the "summary" and "notes" fields in ${request?.result_language ? languageLabel(request.result_language) : language?.label ?? 'English'}, not in English when the call was in another language. For Arabic the summary is one Arabic sentence, for example: "تم تأكيد حجز طاولة لشخصين يوم السبت ٢ يناير على الساعة الثامنة مساءً باسم زهير، رقم التأكيد ٤٤٧١.
 Keep every name, business name and confirmation reference exactly as it was said, in its original script. Never transliterate Arabic into Latin letters, or Latin into Arabic.
 
 RULES
@@ -227,6 +227,12 @@ export function noticeFor(lang = 'en') {
   if (lang === 'ar') return 'هذه المكالمة تُنسخ نصياً بمساعدة مساعد آلي.';
   if (lang === 'fr') return 'Cet appel est transcrit par un assistant automatique.';
   return 'This call is transcribed by an AI assistant.';
+}
+
+/** A language's own name, for an instruction the model reads. */
+function languageLabel(code) {
+  const labels = { en: 'English', fr: 'French', ar: 'Arabic' };
+  return labels[String(code ?? 'en').slice(0, 2)] ?? 'English';
 }
 
 /** The first line of the call, in the language being spoken. */

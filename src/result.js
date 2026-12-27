@@ -82,6 +82,11 @@ export function parseCallRequest(body = {}) {
     }
   }
 
+  const resultLanguage = body.result_language == null ? null : String(body.result_language).trim().toLowerCase().slice(0, 2);
+  if (resultLanguage != null && !['en', 'fr', 'ar'].includes(resultLanguage)) {
+    errors.push('`result_language` must be en, fr or ar.');
+  }
+
   const mustAsk = body.must_ask == null ? [] : body.must_ask;
   if (!Array.isArray(mustAsk) || mustAsk.length > 8 || mustAsk.some((q) => typeof q !== 'string' || !q.trim())) {
     errors.push('`must_ask` must be an array of up to eight non-empty questions.');
@@ -122,6 +127,7 @@ export function parseCallRequest(body = {}) {
       pronounce: pronunciation.map,
       must_ask: Array.isArray(mustAsk) ? mustAsk.map((q) => String(q).trim()) : [],
       negotiation: negotiationPlan({ negotiation: body.negotiation ?? null, askFor: details.ask_for ?? null }),
+      result_language: resultLanguage,
       stop_when: body.stop_when ? String(body.stop_when).slice(0, 200) : null,
       recording_notice: body.recording_notice == null ? null : body.recording_notice === true || body.recording_notice === 'always',
       budget: parseBudget(body.budget),
@@ -181,6 +187,7 @@ export function normalizeResult(raw = {}, context = {}) {
     latency: context.latency ?? null,
     branch: context.branch ?? null,
     negotiation: context.negotiation ?? null,
+    result_language: context.resultLanguage ?? context.request?.result_language ?? null,
   };
   // Claims the agent made that nothing in the call supported. Present only when
   // there were some, so a clean result stays clean.

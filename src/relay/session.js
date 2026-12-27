@@ -543,6 +543,7 @@ export class CallSession {
       guardrails: this.guardrails,
       branch: this.branch,
       negotiation: negotiationCheck(this.transcript, this.job.request?.negotiation ?? null),
+      resultLanguage: this.job.request?.result_language ?? null,
       latency: summarizeLatency(this.timings),
       relayError: this.lastRelayError ?? null,
     });

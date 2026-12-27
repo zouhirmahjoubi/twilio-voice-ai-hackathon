@@ -26,6 +26,7 @@ import { purgeExpired, deleteCall } from './retention.js';
 import { statusReport, statusPage } from './status.js';
 import { comparisonRow, compare, COMPARE_BY } from './compare.js';
 import { applyRecipe, listRecipes } from './recipes.js';
+import { RESULT_SCHEMA, RESULT_SCHEMA_VERSION } from './schema.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
 /**
@@ -695,6 +696,11 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       plan,
       note: 'No call was placed and nothing was spent. POST /api/calls with the same body to dial it.',
     });
+  });
+
+  /** The published result contract, for anyone writing a client. */
+  app.get('/api/schema', (_req, res) => {
+    res.json({ version: RESULT_SCHEMA_VERSION, schema: RESULT_SCHEMA });
   });
 
   /** The named recipes: a starting point for a caller who knows what they want. */

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zouhirmahjoubi/twilio-voice-ai-hackathon/schema/voice-call-result.schema.json",
+  "title": "Voice call result",
+  "description": "What a phone call returns. A caller should be able to act on this without reading the transcript: the outcome is one of a closed set, success is derived from it, every confirmed field points at the line it came from, and anything the transcript does not support has been removed before it got here.",
+  "type": "object",
+  "required": ["call_id", "status", "outcome", "success", "confirmation", "summary", "transcript", "started_at", "ended_at", "duration_seconds"],
+  "properties": {
+    "call_id": { "type": "string", "description": "Identifier of the call, as returned when it was created." },
+    "status": { "type": "string", "description": "Lifecycle state of the job: completed, failed, voicemail, no_answer, interrupted, partial." },
+    "objective": { "type": ["string", "null"], "enum": ["book_table", "ask_question", null] },
+    "language": { "type": "string", "description": "The language the call was actually conducted in." },
+    "result_language": { "type": ["string", "null"], "description": "The language the summary was written in, when the caller asked for one." },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "confirmed", "alternative_offered", "declined", "no_answer", "voicemail", "wrong_number",
+        "failed", "incomplete", "partial", "reached_human", "ivr_dead_end", "hung_up", "needs_approval"
+      ]
+    },
+    "success": { "type": "boolean", "description": "True only when the outcome is confirmed. Never taken from the model." },
+    "confirmation": {
+      "type": "object",
+      "required": ["reference", "date", "time", "party_size", "name", "notes"],
+      "properties": {
+        "reference": { "type": ["string", "null"] },
+        "date": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
+        "time": { "type": ["string", "null"], "description": "HH:MM, 24 hour" },
+        "party_size": { "type": ["integer", "null"] },
+        "name": { "type": ["string", "null"] },
+        "notes": { "type": ["string", "null"] }
+      }
+    },
+    "alternatives": { "type": "array", "items": { "type": "object" } },
+    "contradictions": { "type": "array", "items": { "type": "object" } },
+    "retry": { "type": ["object", "null"] },
+    "approval_required": { "type": ["object", "null"], "description": "Present when the person named a price above the caller's limit." },
+    "summary": { "type": "string" },
+    "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "transcript": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role", "text"],
+        "properties": {
+          "role": { "type": "string", "enum": ["agent", "person", "system"] },
+          "text": { "type": "string" },
+          "at": { "type": "string" }
+        }
+      }
+    },
+    "started_at": { "type": "string" },
+    "ended_at": { "type": "string" },
+    "duration_seconds": { "type": "number", "minimum": 0 },
+    "cost": { "type": "object", "description": "Estimate from published list prices; the invoice may differ." },
+    "evidence": { "type": "object", "description": "Per field: the quote it came from, who said it, and a confidence." },
+    "needs_human_check": { "type": "array", "items": { "type": "string" } },
+    "audit": { "type": "object", "description": "checked, blanked, hallucination_rate." },
+    "guardrails": { "type": "array", "items": { "type": "object" } },
+    "branch": { "type": ["string", "null"], "enum": ["human", "ivr", "voicemail", null] },
+    "negotiation": { "type": ["object", "null"] },
+    "badge": { "type": "string", "description": "duration · estimated cost · p50 first-token time" }
+  }
+}
