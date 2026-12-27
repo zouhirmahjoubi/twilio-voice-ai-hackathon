@@ -372,6 +372,24 @@ Three things answer a business number, and one prompt that tries to handle all t
 
 Recognition covers English, French and Arabic phrasing. Twilio's machine detection is the first signal; the words are the fallback when it is off or wrong.
 
+### Use it from an MCP client
+
+`mcp/server.mjs` is a Model Context Protocol server, so Claude Desktop, Cursor or anything that speaks MCP can place a call as a tool with no glue code:
+
+```json
+{
+  "mcpServers": {
+    "call-relay": {
+      "command": "node",
+      "args": ["/absolute/path/to/mcp/server.mjs"],
+      "env": { "CALL_RELAY_URL": "http://localhost:8080", "CALL_RELAY_API_KEY": "your key if API_KEY is set" }
+    }
+  }
+}
+```
+
+Three tools: `place_call` (the same body as `POST /api/calls`, plus `dry_run`), `get_call` and `get_result`. It is a thin client of the HTTP API on purpose: the API stays the one place where a call is placed, checked and billed. Nothing is placed until a client asks for it, and with `dry_run: true` nothing is placed at all.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -444,7 +462,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-136 tests, no network, no account, including 13 golden transcripts:
+139 tests, no network, no account, including 13 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -480,6 +498,7 @@ npm test
 - the status report counts today, takes the median response and shows the last five outcomes without a transcript
 - thirteen golden transcripts, one per outcome that matters, fail loudly if the result pipeline drifts
 - a menu, a person and a voicemail are told apart in three languages, and a voicemail ends the call instead of leaving a booking
+- the MCP server introduces itself, lists its three tools, and places a dry-run call through the real API
 
 ### Running a call without a phone or a model
 
