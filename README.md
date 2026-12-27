@@ -37,6 +37,18 @@ Plenty of small businesses take bookings only by phone. An agent that can book o
 
 Built for the **Twilio Voice AI Hackathon** on **Twilio Conversation Relay**, Track 1 (The Voice AI Agent).
 
+## If you have five minutes
+
+Read these five things in this order. Everything else is detail.
+
+1. **[The result object](#the-result-object)** — what an agent gets back, and why `evidence` and `audit` are in it.
+2. **[The arrangement is read back](#manners-on-the-line)** — the one behaviour that makes a voice agent safe to leave alone.
+3. **[Three sub-plans](#three-sub-plans-chosen-in-the-first-five-seconds)** — a person, a menu and a machine need three different calls.
+4. **[One objective, several numbers](#one-objective-several-numbers)** — "call five plumbers until one says yes", with a ranking at the end.
+5. **[What is a stub](#what-is-a-stub)** and **[docs/audit.md](docs/audit.md)** — what is proven, what is written but unrun, and what the docs claim.
+
+The three-minute demo shot list is [docs/demo-script.md](docs/demo-script.md). The write-up is [docs/devpost-submission.md](docs/devpost-submission.md).
+
 ## Try the conversation in your browser
 
 **https://zouhirmahjoubi.github.io/twilio-voice-ai-hackathon/**
@@ -194,6 +206,31 @@ Outbound calls need nothing configured on the number beyond owning it: the app p
 A checklist with the exact console fields is in [docs/running-a-real-call.md](docs/running-a-real-call.md).
 
 ## Calling it as an agent
+
+### What is in this API
+
+Twenty things live under this heading. They are listed here so you can jump to the one you care about, in rough order of how much they matter:
+
+| | |
+| --- | --- |
+| [The result object](#the-result-object) | fields, evidence, audit, badge |
+| [Manners on the line](#manners-on-the-line) | read-back, never invent, hold ceiling, silence |
+| [Three sub-plans](#three-sub-plans-chosen-in-the-first-five-seconds) | person, menu, machine |
+| [One objective, several numbers](#one-objective-several-numbers) | chains, ranking, reliability |
+| [Intent in, plan out](#intent-in-plan-out) | `must_ask`, the plan endpoint |
+| [Recipes](#recipes-an-obvious-first-move) | six named calls |
+| [The Morocco profile](#the-morocco-profile) | French on the line, Arabic in the answer |
+| [Money stays with the caller](#money-stays-with-the-caller) | `max_price`, `needs_approval` |
+| [Ask, do not just accept](#ask-do-not-just-accept) | negotiation, asking for the right person |
+| [Three things that stop a bill](#three-things-that-stop-a-bill-a-double-call-or-a-loop) | kill switch, spend cap, duplicates |
+| [What is kept](#what-is-kept-and-for-how-long) | delete, retention, consent line |
+| [The published contract](#the-result-is-a-published-contract) | JSON Schema, `result_language` |
+| [MCP client](#use-it-from-an-mcp-client) | `place_call` as a tool |
+| [The console](#the-console) | a number, a live transcript, a result |
+| [Tone and pronunciation](#tone-and-pronunciation) | terse, warm, formal; say it right |
+| [Concurrency](#concurrency) · [Webhooks](#webhooks) · [Two guards before any dial](#two-guards-before-any-dial) · [Asking the requester mid-call](#asking-the-requester-mid-call) · [Which numbers answer](#which-numbers-actually-answer) | the rest |
+
+
 
 `POST /api/calls`
 
