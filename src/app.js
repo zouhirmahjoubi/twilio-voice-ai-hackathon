@@ -18,6 +18,8 @@ import { createInboundAgent } from './agents/inbound.js';
 import { inboundGreeting } from './agents/prompts.js';
 import { languageProfile, LANGUAGES } from './languages.js';
 import { parseCallRequest, normalizeResult } from './result.js';
+import { normalizeTargets, createChain, nextStep, rowForJob, CHAIN_MAX_TARGETS } from './chain.js';
+import { callsToCsv, chainToCsv } from './table.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
 /**
@@ -31,6 +33,98 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   const suppression = createSuppressionList({ dataDir: config.dataDir });
   const callQueue = createCallQueue({ maxConcurrent: config.maxConcurrentCalls, logger });
   const queueWaiting = [];
+  const chains = new Map();
+
+  /**
+   * Put one job on the line: reserve a slot, dial, and say honestly what
+   * happened. Shared by POST /api/calls and by each call a chain makes.
+   */
+  async function dispatchCall(job) {
+    if (!callQueue.reserve(job.id)) {
+      store.update(job.id, { status: 'queued', queued_at: new Date().toISOString() });
+      queueWaiting.push(job.id);
+      return { status: 'queued', queue_position: queueWaiting.length };
+    }
+    try {
+      const call = await dialer.placeOutboundCall(job);
+      store.update(job.id, { status: 'dialing', twilio: { call_sid: call.sid } });
+      return { status: 'dialing', call };
+    } catch (err) {
+      callQueue.release(job.id);
+      logger.error(`[api] could not place call ${job.id}: ${err.message}`);
+      store.update(job.id, { status: 'failed', error: err.message });
+      return { status: 'failed', error: err.message };
+    }
+  }
+
+  /**
+   * Start the next call in a chain. Suppressed numbers are skipped and said to
+   * be skipped; nothing is silently dropped.
+   */
+  async function startChainCall(chain) {
+    while (chain.current < chain.targets.length) {
+      const target = chain.targets[chain.current];
+      const blocked = suppression.has(target.to);
+      if (blocked) {
+        chain.rows.push({
+          index: chain.current,
+          to: target.to,
+          label: target.label,
+          call_id: null,
+          status: 'skipped',
+          outcome: null,
+          success: null,
+          fields: null,
+          minutes: null,
+          cost_usd: null,
+          recording_url: null,
+          error: `on the do-not-call list (${blocked.reason})`,
+        });
+        chain.current += 1;
+        continue;
+      }
+      const job = store.create({
+        request: { ...chain.request, to: target.to },
+        direction: 'outbound',
+        chain_id: chain.id,
+        chain_index: chain.current,
+        label: target.label,
+      });
+      chain.rows.push(rowForJob(job, null));
+      chain.updated_at = new Date().toISOString();
+      if (chain.dry_run) {
+        store.update(job.id, { status: 'queued', dry_run: true, error: 'dry_run: no call was placed.' });
+        return job;
+      }
+      const placed = await dispatchCall(job);
+      chain.rows[chain.rows.length - 1] = rowForJob(store.get(job.id) ?? job, null);
+      chain.updated_at = new Date().toISOString();
+      return job;
+    }
+    return null;
+  }
+
+  /** A call in a chain finished: fill its row and decide whether to dial the next. */
+  function advanceChain(job, result) {
+    const chain = chains.get(job.chain_id);
+    if (!chain) return;
+    const row = chain.rows.find((r) => r.call_id === job.id);
+    if (row) Object.assign(row, rowForJob(store.get(job.id) ?? job, result));
+    const step = nextStep(chain, { result });
+    chain.updated_at = new Date().toISOString();
+    if (step.action === 'stop') {
+      chain.status = step.reason === 'complete' ? 'done' : 'exhausted';
+      chain.stop_reason = step.reason;
+      if (step.reason === 'complete') chain.winner_call_id = job.id;
+      return;
+    }
+    chain.current = step.index;
+    startChainCall(chain).catch((err) => {
+      logger.error(`[chain] could not start the next call: ${err.message}`);
+      chain.status = 'failed';
+      chain.error = err.message;
+    });
+  }
 
   /** Start the next queued call, if there is room and one is waiting. */
   async function drainQueue() {
@@ -84,6 +178,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   }
 
   async function onFinished(result, job) {
+    if (job.chain_id) advanceChain(job, result);
     callQueue.release(job.id);
     drainQueue().catch((err) => logger.error('[queue] drain failed:', err.message));
     notifyFinished(job.id);
@@ -370,29 +465,21 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       });
     }
 
-    if (!callQueue.reserve(job.id)) {
-      store.update(job.id, { status: 'queued', queued_at: new Date().toISOString() });
-      queueWaiting.push(job.id);
+    const placed = await dispatchCall(job);
+    if (placed.status === 'queued') {
       return res.status(202).json({
         call_id: job.id,
         status: 'queued',
-        queue_position: queueWaiting.length,
+        queue_position: placed.queue_position,
         detail: `At most ${config.maxConcurrentCalls} calls run at once; this one starts when a slot frees.`,
         result_url: `${config.publicBaseUrl}/api/calls/${job.id}`,
       });
     }
-
-    try {
-      const call = await dialer.placeOutboundCall(job);
-      store.update(job.id, { status: 'dialing', twilio: { call_sid: call.sid } });
-    } catch (err) {
-      callQueue.release(job.id);
-      logger.error(`[api] could not place call ${job.id}: ${err.message}`);
-      store.update(job.id, { status: 'failed', error: err.message });
+    if (placed.status === 'failed') {
       return res.status(502).json({
         call_id: job.id,
         status: 'failed',
-        error: err.message,
+        error: placed.error,
         hint: 'Check Twilio credentials, the owned number, and that PUBLIC_BASE_URL is a public https URL.',
       });
     }
@@ -417,6 +504,85 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       });
     }
     return res.status(200).json(finished.result);
+  });
+
+  /**
+   * One objective, several numbers. Calls run in order and stop at the first
+   * complete result.
+   */
+  app.post('/api/chains', requireApiKey, async (req, res) => {
+    const targets = normalizeTargets(req.body?.targets);
+    if (!targets.ok) return res.status(400).json({ error: 'invalid_request', details: targets.errors });
+
+    const { targets: _ignored, must_have: mustHave, ...body } = req.body ?? {};
+    const parsed = parseCallRequest({ ...body, to: targets.targets[0].to });
+    if (!parsed.ok) return res.status(400).json({ error: 'invalid_request', details: parsed.errors });
+    const { to: _firstTarget, ...request } = parsed.request;
+
+    const dryRun = req.query.dry_run === '1' || req.body.dry_run === true;
+    const chain = createChain({
+      request,
+      targets: targets.targets,
+      mustHave: Array.isArray(mustHave) ? mustHave.map(String) : [],
+      dryRun,
+    });
+    chains.set(chain.id, chain);
+
+    const job = await startChainCall(chain);
+    if (!chain.dry_run && chain.status === 'running' && chain.rows.every((r) => r.status === 'failed')) {
+      chain.status = 'failed';
+    }
+    return res.status(chain.status === 'failed' ? 502 : 202).json({
+      chain_id: chain.id,
+      status: chain.status,
+      dry_run: chain.dry_run || undefined,
+      first_call_id: job?.id ?? null,
+      targets: chain.rows,
+      must_have: chain.must_have,
+      detail: chain.note ?? `Calls ${chain.targets.length} numbers in order and stops at the first complete result. At most ${CHAIN_MAX_TARGETS}.`,
+      table_url: `${config.publicBaseUrl}/api/chains/${chain.id}/table.csv`,
+      result_url: `${config.publicBaseUrl}/api/chains/${chain.id}`,
+    });
+  });
+
+  app.get('/api/chains', requireApiKey, (_req, res) => {
+    res.json({
+      count: chains.size,
+      chains: [...chains.values()].map((chain) => ({
+        chain_id: chain.id,
+        status: chain.status,
+        stop_reason: chain.stop_reason ?? null,
+        targets: chain.targets.length,
+        created_at: chain.created_at,
+      })),
+    });
+  });
+
+  app.get('/api/chains/:id', requireApiKey, (req, res) => {
+    const chain = chains.get(req.params.id);
+    if (!chain) return res.status(404).json({ error: 'not_found' });
+    const winner = chain.winner_call_id ? store.get(chain.winner_call_id) : null;
+    return res.json({
+      chain_id: chain.id,
+      status: chain.status,
+      stop_reason: chain.stop_reason ?? null,
+      must_have: chain.must_have,
+      request: chain.request,
+      targets: chain.rows,
+      winner: winner?.result ?? null,
+      winner_call_id: chain.winner_call_id,
+    });
+  });
+
+  app.get('/api/chains/:id/table.csv', requireApiKey, (req, res) => {
+    const chain = chains.get(req.params.id);
+    if (!chain) return res.status(404).type('text/plain').send('not found\n');
+    res.type('text/csv').send(chainToCsv(chain));
+  });
+
+  /** One row per call, for a spreadsheet. */
+  app.get('/api/table.csv', requireApiKey, (_req, res) => {
+    res.type('text/csv').send(callsToCsv(store.list(200)));
   });
 
   app.get('/api/suppression', requireApiKey, (_req, res) => {

@@ -233,6 +233,10 @@ Other endpoints:
 | `GET` | `/live` | Calls in flight, and recent ones. |
 | `GET` | `/live/:id` | One call as it happens: turns, fields collected, elapsed time, running cost, and a take-over button. |
 | `POST` | `/api/calls/:id/takeover` | Tells a live agent that a person wants to speak. The audio bridge itself needs Twilio conference minutes, which this build does not buy. |
+| `POST` | `/api/chains` | One objective, several numbers: calls them in order and stops at the first complete result. |
+| `GET` | `/api/chains/:id` | Chain status, one row per target, and the winning result. |
+| `GET` | `/api/chains/:id/table.csv` | The chain as a spreadsheet: one row per number called. |
+| `GET` | `/api/table.csv` | Every recent call as one CSV row: target, outcome, fields, minutes, cost, recording. |
 | `GET` | `/healthz` | Runtime: Twilio configured or not, model, public URL. |
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
@@ -252,6 +256,25 @@ The agent POSTs `{call_id, question}` with a five second timeout, and speaks the
 ### Concurrency
 
 `MAX_CONCURRENT_CALLS` (default 4) caps simultaneous calls. Past that, a request comes back `202` with `status: "queued"` and a queue position, and starts when a slot frees. Twilio answers a burst with error 64109 and drops the call; this turns that into a wait.
+
+### One objective, several numbers
+
+"Find me a plumber who can come today" is really "call five plumbers until one says yes". Send the numbers with one objective:
+
+```bash
+curl -X POST http://localhost:3000/api/chains \
+  -H 'content-type: application/json' \
+  -d '{
+    "targets": [{"to": "+14155550123", "label": "Amine Plumbing"}, {"to": "+14155550124", "label": "Fes Fix"}],
+    "objective": "ask_question",
+    "details": {"question": "Can you come out today?"},
+    "must_have": ["available_today"]
+  }'
+```
+
+The first number is dialled straight away. When that call finishes, the chain checks the result: if `success` is true and every field in `must_have` is present, the chain stops and that call becomes `winner_call_id`. Otherwise it dials the next number, up to ten. Each call is an ordinary call with its own request and its own result, so a chain costs exactly what its calls cost. `?dry_run=1` plans the chain without dialling, which is how it runs here.
+
+`GET /api/chains/:id/table.csv` gives the chain as a spreadsheet. `GET /api/table.csv` gives every recent call the same way: target, outcome, fields, minutes, estimated cost, recording link.
 
 ### Two guards before any dial
 
@@ -302,7 +325,7 @@ Dialling the number reaches the same agent. It explains what the line does and c
 - **The real model path** has never run here: no API key was available. The code is complete but unexercised.
 - **No call has been placed.** See the status table above.
 - **The store is one JSON file** in `data/`. Fine for a demo, not for concurrency.
-- **No queue.** A call is placed in the HTTP request that created it. A real service would queue and retry.
+- **Chains live in memory.** A restart forgets which chain a call belongs to; the calls themselves survive in `data/calls.json`.
 - **`ask_question`** shares the whole pipeline with `book_table` but its extraction prompt is the booking one; treat its output as rougher.
 
 ## What it costs to make it real
@@ -325,7 +348,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-61 tests, no network, no account:
+68 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -343,6 +366,8 @@ npm test
 - money, percentages, acronyms and emails are written the way they are spoken
 - every Conversation Relay error code maps to a decision (retry, queue, do not retry)
 - the TwiML carries turn detection, backchannel filtering, echo filtering and the call's speech hints
+- a chain dials the next number only when the last result was incomplete, and stops at the first complete one
+- the CSV table escapes commas, quotes and newlines
 
 ### Running a call without a phone or a model
 
