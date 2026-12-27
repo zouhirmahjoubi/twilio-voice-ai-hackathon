@@ -526,6 +526,18 @@ test/
 - Full rule summary: [docs/rules-summary.md](docs/rules-summary.md)
 - Judging: technological implementation, design, potential impact, innovation, presentation, equally weighted
 
+### The first-stage check, on purpose
+
+Most hackathons filter on a few mechanical things before anyone reads the code. Each of these is done deliberately, and checked:
+
+- **Public repository**, with the MIT licence GitHub detects as MIT (the About panel says so).
+- **English** everywhere: README, code comments, UI, API messages.
+- **Testing instructions that work with no account and no network**: `npm test`, 130 tests, no key, no phone.
+- **A description and topics on the repo** that say what it is and what it uses, rather than what the build plan was.
+- **The required API is central**: Twilio Conversation Relay is the voice path, not a wrapper around something else.
+
+The one gate this cannot pass without money is a phone number that answers. Everything else on the list is done.
+
 Still to do before submitting: a real call, a demo video under three minutes, the Devpost write-up, and keeping the line up until February 16, 2027.
 
 ## Licence
