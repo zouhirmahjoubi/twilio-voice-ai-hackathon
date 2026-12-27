@@ -18,6 +18,7 @@ import { createInboundAgent } from './agents/inbound.js';
 import { inboundGreeting } from './agents/prompts.js';
 import { languageProfile, LANGUAGES } from './languages.js';
 import { parseCallRequest, normalizeResult } from './result.js';
+import { compilePlan } from './plan.js';
 import { normalizeTargets, createChain, nextStep, rowForJob, CHAIN_MAX_TARGETS } from './chain.js';
 import { callsToCsv, chainToCsv } from './table.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
@@ -583,6 +584,26 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   /** One row per call, for a spreadsheet. */
   app.get('/api/table.csv', requireApiKey, (_req, res) => {
     res.type('text/csv').send(callsToCsv(store.list(200)));
+  });
+
+  /**
+   * Intent in, plan out. No call, no cost: this is what the agent would say,
+   * think, stop on and return, before anything is dialled.
+   */
+  app.post('/api/plan', requireApiKey, (req, res) => {
+    const parsed = parseCallRequest(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: 'invalid_request', details: parsed.errors });
+    const language = languageProfile(parsed.request.language);
+    const plan = compilePlan({
+      request: parsed.request,
+      today: new Date().toISOString().slice(0, 10),
+      language,
+    });
+    res.json({
+      request: parsed.request,
+      plan,
+      note: 'No call was placed and nothing was spent. POST /api/calls with the same body to dial it.',
+    });
   });
 
   app.get('/api/suppression', requireApiKey, (_req, res) => {

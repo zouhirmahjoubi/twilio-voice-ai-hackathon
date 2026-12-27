@@ -67,6 +67,10 @@ export function parseCallRequest(body = {}) {
   if (body.tone != null && !TONES.includes(tone)) {
     errors.push(`Unsupported tone "${body.tone}". Supported: ${TONES.join(', ')}.`);
   }
+  const mustAsk = body.must_ask == null ? [] : body.must_ask;
+  if (!Array.isArray(mustAsk) || mustAsk.length > 8 || mustAsk.some((q) => typeof q !== 'string' || !q.trim())) {
+    errors.push('`must_ask` must be an array of up to eight non-empty questions.');
+  }
   const pronunciation = parsePronunciation(body.pronounce);
   if (!pronunciation.ok) errors.push(...pronunciation.errors);
 
@@ -98,6 +102,7 @@ export function parseCallRequest(body = {}) {
       language: resolveLanguage(languageCode)?.code ?? 'en',
       tone: toneProfile(tone).name,
       pronounce: pronunciation.map,
+      must_ask: Array.isArray(mustAsk) ? mustAsk.map((q) => String(q).trim()) : [],
       budget: parseBudget(body.budget),
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
       callback_secret: typeof body.callback_secret === 'string' ? body.callback_secret : null,

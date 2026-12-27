@@ -233,6 +233,7 @@ Other endpoints:
 | `GET` | `/live` | Calls in flight, and recent ones. |
 | `GET` | `/live/:id` | One call as it happens: turns, fields collected, elapsed time, running cost, and a take-over button. |
 | `POST` | `/api/calls/:id/takeover` | Tells a live agent that a person wants to speak. The audio bridge itself needs Twilio conference minutes, which this build does not buy. |
+| `POST` | `/api/plan` | Intent in, plan out: the opening line, the prompt, the stop condition and the result schema. No call, no cost. |
 | `POST` | `/api/chains` | One objective, several numbers: calls them in order and stops at the first complete result. |
 | `GET` | `/api/chains/:id` | Chain status, one row per target, and the winning result. |
 | `GET` | `/api/chains/:id/table.csv` | The chain as a spreadsheet: one row per number called. |
@@ -297,6 +298,25 @@ A garage and a dental clinic do not want the same voice, and the first sentence 
 
 - `tone` is `terse`, `warm` (default) or `formal`. Each is one rule in the prompt: sentence length, pleasantries, contractions. Nothing else changes.
 - `pronounce` maps a word to how it is said. The prompt tells the model to use the spoken form, and every line this service speaks itself is substituted before it reaches the voice. Text the model streams is not substituted, because a word can split across tokens. Conversation Relay has no pronunciation dictionary parameter (checked 2026-12-27), so this is the honest way to do it.
+
+### Intent in, plan out
+
+The caller sends intent, not prose. `POST /api/plan` shows exactly what that intent becomes before anything is dialled:
+
+```json
+{
+  "to": "+14155550123",
+  "objective": "book_table",
+  "business": { "name": "Chez Amine" },
+  "details": { "party_size": 2, "date": "2027-01-02", "time": "20:00", "name": "Zouhir" },
+  "must_ask": ["Is there a dress code?", "Is there a deposit?"],
+  "tone": "terse"
+}
+```
+
+The answer carries four things that otherwise drift apart: `opening` (what it says first), `systemPrompt` (what it thinks with, including the questions it must bring back), `stopCondition` (when the call is over) and `extractionSchema` (the shape of the result). They are compiled in one place, `src/plan.js`, and the live agent uses that same plan, so the preview cannot describe a call the agent would not make. No call is placed and nothing is spent.
+
+`must_ask` takes up to eight questions. They go into the prompt as a section the agent has to work through in conversation, not as a checklist it reads out.
 
 ### Two guards before any dial
 
@@ -370,7 +390,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-79 tests, no network, no account:
+83 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -395,6 +415,7 @@ npm test
 - a model that invents a price is corrected out loud and the result carries the claim
 - a tone reaches the prompt, and an unknown tone is refused
 - the pronunciation dictionary is validated and replaces whole words only
+- one plan carries the opening, the prompt, the stop condition and the schema, and the plan endpoint places no call
 
 ### Running a call without a phone or a model
 

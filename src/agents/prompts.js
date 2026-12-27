@@ -9,7 +9,7 @@ export const BUSINESS_MARK = '[agent:business-sim]';
 import { toneProfile } from '../tone.js';
 import { pronunciationRules } from '../pronounce.js';
 
-export function outboundSystemPrompt({ request, today, language }) {
+export function outboundSystemPrompt({ request, today, language, mustAsk = [] }) {
   const { details, business, constraints } = request;
   const goal =
     request.objective === 'book_table'
@@ -54,7 +54,7 @@ HOW TO TALK
 - If you do not know something, say you will check with ${details.name ?? 'the requester'}. Never invent a price, a policy or a confirmation number.
 - If you reach voicemail, do not leave a booking. Say you will call back and call finish_call with outcome voicemail.
 
-${pronunciationRules(request.pronounce)}BEFORE YOU HANG UP
+${mustAskSection(mustAsk)}${pronunciationRules(request.pronounce)}BEFORE YOU HANG UP
 Work through this list out loud before you call finish_call:
 1. The day and the time, repeated back to them.
 2. The number of people.
@@ -244,4 +244,14 @@ export function inboundGreeting(lang = 'en') {
   if (lang === 'ar') return 'أهلاً بك في خط عرض كول ريلي. قل لي اسم أي مؤسسة تريد الاتصال بها وما تحتاجه، وسأعيد لك الجواب.';
   if (lang === 'fr') return "Bonjour, vous êtes sur la ligne de démonstration Call Relay. Dites-moi quelle entreprise appeler et ce qu'il vous faut, et je vous rapporte la réponse.";
   return 'Hi, you have reached the Call Relay demo line. Tell me a business to call and what you need, and I will bring back the answer.';
+}
+
+/** The questions this particular call has to bring back answers to. */
+function mustAskSection(mustAsk = []) {
+  if (!mustAsk.length) return '';
+  return `
+WHAT YOU MUST FIND OUT
+${mustAsk.map((question) => `- ${question}`).join('\n')}
+Ask these in the conversation, not as a list. Do not finish until each one is answered, or the person makes clear they will not answer.
+`;
 }

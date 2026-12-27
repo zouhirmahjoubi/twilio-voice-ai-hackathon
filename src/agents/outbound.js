@@ -1,4 +1,5 @@
-import { outboundSystemPrompt, extractionPrompt, greetingFor } from './prompts.js';
+import { extractionPrompt, greetingFor } from './prompts.js';
+import { compilePlan } from '../plan.js';
 import { languageProfile } from '../languages.js';
 import { FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, ASK_REQUESTER_TOOL, STAY_SILENT_TOOL } from './tools.js';
 import { askRequester } from '../requester.js';
@@ -16,12 +17,14 @@ export function createOutboundAgent({ job, llm, config, onFinished, logger = con
   const request = job.request;
   const today = new Date().toISOString().slice(0, 10);
   const language = languageProfile(request.language);
-  const greeting = greetingFor(request, language.code);
+  const plan = compilePlan({ request, today, language });
+  const greeting = plan.opening;
 
   return {
     llm,
     onFinished,
-    systemPrompt: outboundSystemPrompt({ request, today, language }),
+    systemPrompt: plan.systemPrompt,
+    plan,
     // The requester tool only appears when there is somewhere to ask.
     tools: request.requester?.url
       ? [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, STAY_SILENT_TOOL, ASK_REQUESTER_TOOL]
