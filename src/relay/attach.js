@@ -53,6 +53,17 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
 
       if (message.type === 'setup') {
         clearTimeout(setupTimer);
+        // A reconnect after a dropped WebSocket: same call, same session, keep
+        // the history instead of greeting the caller again.
+        if (message.connectionType === 'reconnect' && sessions.has(message.callSid)) {
+          const existing = sessions.get(message.callSid);
+          existing.sink = sink;
+          existing.record('system', `websocket reconnected (attempt ${message.reconnectAttempt ?? 1})`);
+          logger.log(`[relay] reconnected call ${existing.id} on attempt ${message.reconnectAttempt ?? 1}`);
+          sink.send({ type: 'text', token: 'Sorry, I lost you for a second. Where were we?', last: true, interruptible: true });
+          return;
+        }
+
         const callId = message.customParameters?.call_id;
         const job = callId ? store.get(callId) : null;
         if (!job) {

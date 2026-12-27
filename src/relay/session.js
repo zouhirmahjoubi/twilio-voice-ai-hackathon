@@ -17,7 +17,7 @@ export class CallSession {
     this.id = job.id;
     this.agent = agent;
     this.llm = llm;
-    this.sink = sink;
+    this.transport = sink;
     this.config = config;
     this.store = store;
     this.onFinished = onFinished;
@@ -163,6 +163,15 @@ export class CallSession {
       this.record('agent', String(utteranceUntilInterrupt), { interrupted: true });
     }
     this.logger.log(`[call ${this.id}] caller interrupted`);
+  }
+
+  /** Swap the transport under a live session, for a reconnect. */
+  set sink(next) {
+    this.transport = next;
+  }
+
+  get sink() {
+    return this.transport;
   }
 
   /** A partial transcript, kept for the log only. Never answered. */
