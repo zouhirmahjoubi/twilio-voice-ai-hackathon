@@ -24,6 +24,9 @@ export const LANGUAGES = {
     speechModel: 'nova-3-general',
     instruction: 'Speak English.',
     note: null,
+    // If ElevenLabs fails mid-call, Twilio switches to Google and the caller
+    // keeps talking to the same agent. Verified against Twilio's failover docs.
+    failover: { ttsProvider: 'Google', voice: 'en-US-Neural2-J', transcriptionProvider: 'Google', speechModel: 'telephony' },
   },
   fr: {
     code: 'fr',
@@ -38,6 +41,7 @@ export const LANGUAGES = {
     instruction:
       'Speak French, the clear standard French a Moroccan assistant uses on the phone in Casablanca. Keep sentences short and plain.',
     note: null,
+    failover: { ttsProvider: 'Google', transcriptionProvider: 'Google' },
   },
   ar: {
     code: 'ar',
@@ -56,6 +60,9 @@ export const LANGUAGES = {
     ].join(' '),
     note:
       'Arabic is spoken in Modern Standard Arabic, the only Arabic voice Twilio offers. There is no Moroccan Darija voice: the agent understands Darija and answers in MSA, and a Darija speaker is transcribed approximately. French and English calls are unaffected.',
+    // Primary is Google MSA, so the backup is Polly's Gulf Arabic voice. It is a
+    // different dialect, and still better than a dropped call.
+    failover: { ttsProvider: 'Amazon', voice: 'Hala-Neural', transcriptionProvider: 'Google', speechModel: 'telephony' },
   },
 };
 

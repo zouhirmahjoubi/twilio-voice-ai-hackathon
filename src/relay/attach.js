@@ -145,6 +145,14 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
         case 'error':
           session.onError(message.description ?? 'unknown relay error');
           break;
+        case 'info':
+          // configUpdated arrives when Conversation Relay switches TTS or STT
+          // provider, which is how a failover becomes visible in the transcript.
+          if (message.name === 'configUpdated') {
+            logger.log(`[relay] provider config updated: ${JSON.stringify(message.value ?? {})}`);
+            session.record('system', `provider config updated: ${JSON.stringify(message.value ?? {})}`);
+          }
+          break;
         default:
           break;
       }

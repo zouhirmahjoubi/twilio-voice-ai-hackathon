@@ -27,6 +27,7 @@ export function conversationRelayTwiml({
   customParameters = {},
   voice = {},
   hints = '',
+  failover = null,
 }) {
   const attrs = [
     `url="${escapeXml(wsUrl)}"`,
@@ -57,18 +58,35 @@ export function conversationRelayTwiml({
     // transcript from a finished turn.
     'includeInPrompt="turn-state"',
     'partialPrompts="true"',
+    // Report provider switches so the log shows when failover happened.
+    'events="config-updated"',
     // Keep the call alive across a WebSocket blip; Conversation Relay buffers events and reconnects.
     'applicationReconnect="true"',
   ].filter(Boolean);
 
   const params = parameters(customParameters);
+  const backupSpec = failover ?? voice.failover ?? null;
+  const backup = backupSpec
+    ? `    <Failover>
+      <Language ${[
+        `code="${escapeXml(backupSpec.code)}"`,
+        backupSpec.ttsProvider ? `ttsProvider="${escapeXml(backupSpec.ttsProvider)}"` : '',
+        backupSpec.voice ? `voice="${escapeXml(backupSpec.voice)}"` : '',
+        backupSpec.transcriptionProvider ? `transcriptionProvider="${escapeXml(backupSpec.transcriptionProvider)}"` : '',
+        backupSpec.speechModel ? `speechModel="${escapeXml(backupSpec.speechModel)}"` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')} />
+    </Failover>
+`
+    : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${escapeXml(actionUrl)}">
     <ConversationRelay ${attrs.join(' ')}>
 ${params}
-    </ConversationRelay>
+${backup}    </ConversationRelay>
   </Connect>
 </Response>`;
 }

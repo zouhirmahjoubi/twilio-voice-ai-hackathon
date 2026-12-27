@@ -87,6 +87,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       speechModel: language.speechModel,
       ttsLanguage: language.bcp47,
       transcriptionLanguage: language.bcp47,
+      failover: language.failover ? { code: language.bcp47, ...language.failover } : null,
     };
   }
 
