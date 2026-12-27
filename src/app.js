@@ -88,6 +88,14 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     };
   }
 
+  /** Words the speech recogniser is likely to meet on this particular call. */
+  function hintsFor(request) {
+    const words = new Set(['reservation', 'booking', 'table']);
+    if (request?.business?.name) words.add(request.business.name);
+    if (request?.details?.name) words.add(request.details.name);
+    return [...words].filter(Boolean).join(',');
+  }
+
   const app = express();
   app.disable('x-powered-by');
   app.use(express.urlencoded({ extended: false }));
@@ -191,6 +199,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
         greeting,
         actionUrl: `${config.publicBaseUrl}/voice/relay-action?call_id=${encodeURIComponent(job.id)}`,
         customParameters: { call_id: job.id, mode: 'outbound' },
+        hints: hintsFor(job.request),
         voice: voiceFor(language),
       }),
     );

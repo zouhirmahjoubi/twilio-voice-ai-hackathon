@@ -232,3 +232,28 @@ test('a French call speaks French and keeps the Latin voice provider', async () 
     await ctx.close();
   }
 });
+
+test('the TwiML carries the quality flags and the call hints', async () => {
+  const ctx = await boot();
+  try {
+    const created = await fetch(`http://127.0.0.1:${ctx.port}/api/calls?dry_run=1`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(booking),
+    }).then((r) => r.json());
+
+    const xml = await fetch(`http://127.0.0.1:${ctx.port}/voice/outbound?call_id=${created.call_id}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'CallSid=CAtest&AnsweredBy=human',
+    }).then((r) => r.text());
+
+    assert.match(xml, /turnDetection="true"/);
+    assert.match(xml, /ignoreBackchannel="true"/);
+    assert.match(xml, /echoPromptFiltering="true"/);
+    assert.match(xml, /includeInPrompt="turn-state"/);
+    assert.match(xml, /hints="[^"]*Chez Amine/);
+  } finally {
+    await ctx.close();
+  }
+});

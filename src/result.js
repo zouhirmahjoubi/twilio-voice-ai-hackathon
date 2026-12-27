@@ -12,6 +12,7 @@ export const OUTCOMES = [
   'wrong_number',
   'failed',
   'incomplete',
+  'partial',
 ];
 
 const E164 = /^\+[1-9]\d{6,14}$/;
@@ -81,6 +82,7 @@ export function parseCallRequest(body = {}) {
         accept_alternative_date: body.constraints?.accept_alternative_date === true,
       },
       language: resolveLanguage(languageCode)?.code ?? 'en',
+      budget: parseBudget(body.budget),
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
       metadata: body.metadata ?? null,
     },
@@ -116,6 +118,7 @@ export function normalizeResult(raw = {}, context = {}) {
     language: context.language ?? 'en',
     outcome,
     success: outcome === 'confirmed',
+    budget_hit: context.budgetHit ?? null,
     confirmation,
     alternatives,
     summary: summaryFor(clean(raw.summary), outcome, confirmation, context),
@@ -176,6 +179,15 @@ function arabicSummary(outcome, confirmation) {
   }
 }
 
+function parseBudget(budget = {}) {
+  const number = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
+  return {
+    max_minutes: number(budget?.max_minutes),
+    max_attempts: number(budget?.max_attempts),
+    max_dtmf_presses: number(budget?.max_dtmf_presses),
+  };
+}
+
 function defaultSummary(outcome, confirmation, objective) {
   const parts = [];
   if (confirmation.party_size) parts.push(`${confirmation.party_size} ${confirmation.party_size === 1 ? 'person' : 'people'}`);
@@ -197,6 +209,8 @@ function defaultSummary(outcome, confirmation, objective) {
       return 'The number did not reach the expected business.';
     case 'failed':
       return 'The call did not connect.';
+    case 'partial':
+      return 'The call ended before the request was settled.';
     default:
       return objective === 'book_table'
         ? 'The call ended without a confirmed booking.'

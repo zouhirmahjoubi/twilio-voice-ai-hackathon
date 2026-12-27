@@ -115,3 +115,10 @@ test('a reference spoken as Arabic number words becomes digits', () => {
   assert.equal(result.confirmation.reference, '4471');
   assert.equal(normalizeResult({ outcome: 'confirmed', reference: '٤٤٧١' }, { callId: 'x' }).confirmation.reference, '4471');
 });
+
+test('a budget is parsed and never negative', () => {
+  const parsed = parseCallRequest({ ...valid, budget: { max_minutes: 4, max_attempts: '2', max_dtmf_presses: -1 } });
+  assert.equal(parsed.request.budget.max_minutes, 4);
+  assert.equal(parsed.request.budget.max_attempts, 2);
+  assert.equal(parsed.request.budget.max_dtmf_presses, null);
+});

@@ -281,7 +281,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-31 tests, no network, no account:
+36 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -296,6 +296,9 @@ npm test
 - the result contract: a booking for four when two were asked for fails, a changed time passes only when alternatives were allowed
 - a recorded call replays to the same result with no model and no phone
 - the scripted restaurant offers, refuses, plays a voicemail, runs an IVR and hangs up on robots
+- money, percentages, acronyms and emails are written the way they are spoken
+- every Conversation Relay error code maps to a decision (retry, queue, do not retry)
+- the TwiML carries turn detection, backchannel filtering, echo filtering and the call's speech hints
 
 ### Running a call without a phone or a model
 

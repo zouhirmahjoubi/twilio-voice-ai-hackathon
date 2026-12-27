@@ -1,4 +1,6 @@
 import { normalizeResult } from '../result.js';
+import { decisionForError } from '../errors.js';
+import { normalizeForSpeech, normalizeToken } from '../speech.js';
 
 /**
  * One live phone conversation.
@@ -53,9 +55,15 @@ export class CallSession {
     this.store?.update(this.id, { status: 'in_progress', started_at: this.startedAt });
     if (!this.job.greeting && this.agent.greeting) this.say(this.agent.greeting);
     this.armIdleTimer();
+    // A per-call budget, so an API caller can never leave a line open by accident.
+    const budgetMinutes = this.job.request?.budget?.max_minutes;
+    const budgetSeconds = budgetMinutes
+      ? Math.min(budgetMinutes * 60, this.config.callTimeoutSeconds)
+      : this.config.callTimeoutSeconds;
     this.deadlineTimer = setTimeout(() => {
-      this.wrapUp('I need to let you go now. Thank you. Goodbye.');
-    }, this.config.callTimeoutSeconds * 1000);
+      this.budgetHit = budgetMinutes ? 'max_minutes' : null;
+      this.wrapUp('I have to let you go now. Thank you. Goodbye.');
+    }, budgetSeconds * 1000);
     this.deadlineTimer.unref?.();
   }
 
@@ -100,7 +108,7 @@ export class CallSession {
         onToken: (token) => {
           if (this.finished) return;
           // Text-to-speech would read asterisks and hashes out loud.
-          const clean = token.replace(/[*_`#]+/g, '');
+          const clean = normalizeToken(token);
           if (!clean) return;
           spoke = true;
           clearTimeout(fillerTimer);
@@ -159,12 +167,20 @@ export class CallSession {
   }
 
   onDtmf(digit) {
+    this.dtmfPresses = (this.dtmfPresses ?? 0) + 1;
     this.record('person', `[keypress ${digit}]`, { dtmf: true });
+    const max = this.job.request?.budget?.max_dtmf_presses;
+    if (max && this.dtmfPresses > max) {
+      this.budgetHit = 'max_dtmf_presses';
+      this.finish('budget_dtmf');
+    }
   }
 
   onError(message) {
-    this.logger.warn(`[call ${this.id}] relay error: ${message}`);
-    this.record('system', String(message));
+    const decision = decisionForError(message);
+    this.lastRelayError = decision;
+    this.logger.warn(`[call ${this.id}] relay error: ${message} -> ${decision.decision}`);
+    this.record('system', `${message} (${decision.decision})`);
   }
 
   /** Socket or call ended. */
@@ -174,7 +190,9 @@ export class CallSession {
 
   say(text) {
     if (!text || this.finished) return;
-    this.sink.send({ type: 'text', token: text, last: true, interruptible: true });
+    // The caller hears the normalised text; the transcript keeps what was meant,
+    // so a human reading it later sees "AI assistant", not "A I assistant".
+    this.sink.send({ type: 'text', token: normalizeForSpeech(text), last: true, interruptible: true });
     this.record('agent', text);
     this.messages.push({ role: 'assistant', content: text });
   }
@@ -270,6 +288,8 @@ export class CallSession {
       model: this.llm.model,
       extractionSource: raw.extractionSource ?? 'transcript_extraction',
       request: this.job.request ?? null,
+      budgetHit: this.budgetHit ?? null,
+      relayError: this.lastRelayError ?? null,
     });
 
     this.job.result = result;

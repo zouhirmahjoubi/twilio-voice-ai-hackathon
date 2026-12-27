@@ -26,6 +26,7 @@ export function conversationRelayTwiml({
   actionUrl,
   customParameters = {},
   voice = {},
+  hints = '',
 }) {
   const attrs = [
     `url="${escapeXml(wsUrl)}"`,
@@ -35,9 +36,15 @@ export function conversationRelayTwiml({
     voice.voice ? `voice="${escapeXml(voice.voice)}"` : '',
     `transcriptionProvider="${escapeXml(voice.transcriptionProvider ?? 'Deepgram')}"`,
     voice.speechModel ? `speechModel="${escapeXml(voice.speechModel)}"` : '',
+    hints ? `hints="${escapeXml(hints)}"` : '',
     `ttsLanguage="${escapeXml(voice.ttsLanguage ?? 'en-US')}"`,
     `transcriptionLanguage="${escapeXml(voice.transcriptionLanguage ?? voice.ttsLanguage ?? 'en-US')}"`,
     'interruptible="speech"',
+    'interruptSensitivity="medium"',
+    // "yeah", "uh-huh" and "okay" should not stop the agent mid-sentence.
+    'ignoreBackchannel="true"',
+    // On speakerphone the agent's own voice comes back through the microphone.
+    'echoPromptFiltering="true"',
     'dtmfDetection="true"',
     // Turn detection decides when the caller has finished a turn, instead of a
     // fixed silence timer. turnMinSilence is how long a pause counts as a turn

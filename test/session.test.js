@@ -65,7 +65,9 @@ test('a scripted call ends with a structured result', async () => {
 
   const session = new CallSession({ job, agent, llm, sink, config, store, onFinished: agent.onFinished, logger: quiet });
   await session.start();
-  assert.match(sink.spoken(), /AI assistant calling for Zouhir/);
+  // The caller hears the normalised text ("A I assistant"); the transcript keeps "AI".
+  assert.match(sink.spoken(), /assistant calling for Zouhir/);
+  assert.match(session.transcript[0].text, /AI assistant calling for Zouhir/);
 
   await session.onPrompt('Chez Amine, good evening.');
   await session.onPrompt('Two at eight on Friday? Yes, that works. And the name?');
