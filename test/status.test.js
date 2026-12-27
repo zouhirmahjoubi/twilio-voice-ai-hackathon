@@ -64,3 +64,15 @@ test('the endpoints answer', async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('the console page renders its form and its live panels', async () => {
+  const { consolePage } = await import('../src/views/app-page.js');
+  const html = consolePage();
+  assert.match(html, /Call Relay console/);
+  for (const id of ['form', 'recipe', 'objective', 'to', 'place', 'start', 'transcript', 'fields']) {
+    assert.match(html, new RegExp(`id="${id}"`), `the console is missing #${id}`);
+  }
+  assert.match(html, /\/api\/plan/);
+  assert.match(html, /\/api\/calls\?dry_run=1/);
+  assert.match(html, /no Twilio number is bought here/);
+});

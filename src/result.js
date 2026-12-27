@@ -477,7 +477,8 @@ export function badgeFor(result) {
   if (seconds > 0) parts.push(seconds >= 60 ? `${Math.floor(seconds / 60)} m ${seconds % 60} s` : `${seconds} s`);
   const total = result.cost?.total_usd;
   if (total != null) parts.push(`$${total}`);
+  // Below 10 ms the number is timer noise, not a measurement worth printing.
   const p50 = result.latency?.first_token_p50_ms;
-  if (p50 != null) parts.push(`p50 response ${(p50 / 1000).toFixed(2)} s`);
+  if (p50 != null && p50 >= 10) parts.push(`p50 response ${(p50 / 1000).toFixed(2)} s`);
   return parts.join(' · ');
 }

@@ -29,6 +29,7 @@ import { applyRecipe, listRecipes } from './recipes.js';
 import { RESULT_SCHEMA, RESULT_SCHEMA_VERSION } from './schema.js';
 import { reliabilityFor, orderByReliability } from './reliability.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
+import { consolePage } from './views/app-page.js';
 
 /**
  * Everything the server does, built from injectable parts so tests can run it
@@ -883,6 +884,11 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
 
   app.get('/api/status', (_req, res) => {
     res.json(statusReport({ calls: store.list(200), startedAt, callsEnabled }));
+  });
+
+  /** The console: type a number, watch the call, see the result form. */
+  app.get('/app', (_req, res) => {
+    res.type('html').send(consolePage());
   });
 
   app.get('/live', (_req, res) => {
