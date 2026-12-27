@@ -479,7 +479,9 @@ After a few dozen calls the store knows something no directory does: this garage
 
 ### The console
 
-`/app` is the page for a person rather than an agent: type a number, pick a recipe or an objective, press **Plan it** to see the opening line, the stop condition and the result fields before anything is dialled, then **Place the call (dry run)** to create the call and watch the turns arrive while the result fills in field by field. Every value on it comes from the same API an agent uses, so it is a window on the product rather than a mock of it.
+`/app` is the page for a person rather than an agent. It is served by this service, not by the static demo page on GitHub Pages: open it where the service runs (`http://localhost:8080/app`), because a static host has no `/api/calls` to talk to. The page itself is a plain HTML form over the API, so it is also a working example of one.
+
+What it does: type a number, pick a recipe or an objective, press **Plan it** to see the opening line, the stop condition and the result fields before anything is dialled, then **Place the call (dry run)** to create the call and watch the turns arrive while the result fills in field by field. Every value on it comes from the same API an agent uses, so it is a window on the product rather than a mock of it.
 
 The dry-run button creates a real call job and dials nothing, which is what makes it safe to press here: no number has been bought.
 
