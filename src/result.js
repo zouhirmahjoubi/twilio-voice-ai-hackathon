@@ -3,6 +3,7 @@ import { LANGUAGE_CODES, languageProfile, resolveLanguage } from './languages.js
 import { validateResultAgainstRequest } from './contract.js';
 import { TONES, toneProfile } from './tone.js';
 import { parsePronunciation } from './pronounce.js';
+import { auditResult } from './audit.js';
 
 export const OBJECTIVES = ['book_table', 'ask_question'];
 export const OUTCOMES = [
@@ -167,6 +168,9 @@ export function normalizeResult(raw = {}, context = {}) {
   base.contract = contract;
   if (!contract.ok) base.success = false;
   base.evidence = attachEvidence(base, context.transcript ?? [], context.request ?? null);
+  // The audit runs last, on the finished result: anything the transcript does
+  // not support is removed before an agent can act on it.
+  auditResult(base, { request: context.request ?? null, transcript: context.transcript ?? [] });
   return base;
 }
 

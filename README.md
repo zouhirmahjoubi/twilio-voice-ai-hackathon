@@ -286,6 +286,7 @@ A phone call is mostly awkward moments. These are handled in code, not left to t
 - **A quiet line gets one nudge.** After twelve seconds of silence the agent asks "Are you still there?", and if there is still nothing it ends the call as `silence`.
 - **Goodbyes end the call.** A closing line in any of the three languages ends the call instead of looping "bye", "bye", "bye".
 - **Nothing is invented.** Before a line is accepted, its prices, clock times and availability statements are checked against what the person said and what the request already contained. A claim that appears nowhere is corrected out loud ("Sorry, let me not guess on that") and listed in `result.guardrails`. It catches numbers and availability statements, not paraphrase.
+- **The result is audited before it leaves.** Every field is checked against the transcript: a reference nobody said is removed rather than softened, and a confirmed booking whose date or time nothing supports loses `success`. The result carries `audit: {checked, blanked, hallucination_rate}`, so a caller can watch that rate instead of trusting it. With no transcript there is nothing to check, and the audit says so instead of guessing.
 - **The arrangement is read back before it is agreed.** When the model reports a settled booking, the agent says "Let me read that back: January 2nd, 8 pm, 2, Zouhir. Have I got that right?" and waits. A yes closes the call; a correction ("no, make it four people") keeps it going and the read-back happens again. Turn it off with `READ_BACK_BEFORE_AGREE=false` or `read_back: false` on the request.
 
 ### Tone and pronunciation
@@ -390,7 +391,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-83 tests, no network, no account:
+89 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -416,6 +417,7 @@ npm test
 - a tone reaches the prompt, and an unknown tone is refused
 - the pronunciation dictionary is validated and replaces whole words only
 - one plan carries the opening, the prompt, the stop condition and the schema, and the plan endpoint places no call
+- an invented reference is removed, a spoken one is kept, and a confirmed booking without a supported time is downgraded
 
 ### Running a call without a phone or a model
 
