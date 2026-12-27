@@ -122,6 +122,7 @@ export function parseCallRequest(body = {}) {
       pronounce: pronunciation.map,
       must_ask: Array.isArray(mustAsk) ? mustAsk.map((q) => String(q).trim()) : [],
       negotiation: negotiationPlan({ negotiation: body.negotiation ?? null, askFor: details.ask_for ?? null }),
+      stop_when: body.stop_when ? String(body.stop_when).slice(0, 200) : null,
       recording_notice: body.recording_notice == null ? null : body.recording_notice === true || body.recording_notice === 'always',
       budget: parseBudget(body.budget),
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,

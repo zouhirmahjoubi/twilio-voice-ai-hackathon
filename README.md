@@ -238,6 +238,7 @@ Other endpoints:
 | `GET` | `/live` | Calls in flight, and recent ones. |
 | `GET` | `/live/:id` | One call as it happens: turns, fields collected, elapsed time, running cost, and a take-over button. |
 | `POST` | `/api/calls/:id/takeover` | Tells a live agent that a person wants to speak. The audio bridge itself needs Twilio conference minutes, which this build does not buy. |
+| `GET` | `/api/recipes` | The six named call recipes, with their stop rules. |
 | `POST` | `/api/plan` | Intent in, plan out: the opening line, the prompt, the stop condition and the result schema. No call, no cost. |
 | `POST` | `/api/chains` | One objective, several numbers: calls them in order and stops at the first complete result. |
 | `GET` | `/api/chains/:id` | Chain status, one row per target, and the winning result. |
@@ -403,6 +404,25 @@ An assistant that books the first thing offered is a phone tree with better mann
 
 `negotiation: true` turns on the defaults (cheapest slot, cancellation policy). The prompt gets the rules, and afterwards the transcript is checked: `result.negotiation` lists what was `wanted`, what the agent actually `asked`, and what it `missing`. A rule in a prompt is a hope; a check on the transcript is a fact. Asking only for a person does not silently turn the other rules on.
 
+### Recipes: an obvious first move
+
+A caller who knows what they want should not have to compose a prompt. `recipe` fills in the objective, the questions worth asking and the stop rule; anything the caller sends wins:
+
+| Recipe | What it is for |
+| --- | --- |
+| `opening_hours` | today and this week, including holiday or Ramadan exceptions |
+| `price_quote` | the price, and what it does and does not include |
+| `book_slot` | a table or an appointment on a given day |
+| `cancel_booking` | cancel it, and ask whether anything is owed |
+| `chase_delivery` | where the order is and when it will arrive |
+| `availability` | can you do this on the day I need, without booking it |
+
+```json
+{ "recipe": "price_quote", "to": "+14155550123", "business": { "name": "Garage Atlas" } }
+```
+
+`GET /api/recipes` lists them. The recipe's stop rule becomes the plan's `stopCondition`, so the preview and the call agree. An unknown recipe is refused rather than silently ignored.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -475,7 +495,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-148 tests, no network, no account, including 13 golden transcripts:
+152 tests, no network, no account, including 13 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -514,6 +534,7 @@ npm test
 - the MCP server introduces itself, lists its three tools, and places a dry-run call through the real API
 - a negotiation policy reaches the prompt, and the transcript is checked for what was actually asked
 - a chain can rank its calls by time or price, and a failed call never wins
+- a recipe fills what the caller left out, and its stop rule reaches the plan
 
 ### Running a call without a phone or a model
 

@@ -28,11 +28,13 @@ export function compilePlan({ request, today, language }) {
 
 /** When the call is over, in one sentence an agent can act on. */
 export function describeStop(request, mustAsk = []) {
+  const extra = mustAsk.length ? `, and each of these is answered: ${mustAsk.join('; ')}` : '';
+  // A recipe brings its own stop rule; the objective's default is the fallback.
+  if (request?.stop_when) return `Stop when ${request.stop_when}${extra}.`;
   const base =
     request.objective === 'book_table'
       ? 'the booking is confirmed, or clearly refused, or the line reached voicemail or a wrong number'
       : 'the question is answered, or the person says they cannot answer it';
-  const extra = mustAsk.length ? `, and each of these is answered: ${mustAsk.join('; ')}` : '';
   return `Stop when ${base}${extra}.`;
 }
 

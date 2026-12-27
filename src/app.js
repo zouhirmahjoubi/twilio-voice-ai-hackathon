@@ -25,6 +25,7 @@ import { usageToday, spendCheck, findDuplicate } from './guard.js';
 import { purgeExpired, deleteCall } from './retention.js';
 import { statusReport, statusPage } from './status.js';
 import { comparisonRow, compare, COMPARE_BY } from './compare.js';
+import { applyRecipe, listRecipes } from './recipes.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
 /**
@@ -438,7 +439,9 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   // ---- agent-facing API ----
 
   app.post('/api/calls', requireApiKey, async (req, res) => {
-    const parsed = parseCallRequest(req.body);
+    const withRecipe = applyRecipe(req.body ?? {});
+    if (!withRecipe.ok) return res.status(400).json({ error: 'invalid_request', details: withRecipe.errors });
+    const parsed = parseCallRequest(withRecipe.body);
     if (!parsed.ok) {
       return res.status(400).json({ error: 'invalid_request', details: parsed.errors });
     }
@@ -677,7 +680,9 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
    * think, stop on and return, before anything is dialled.
    */
   app.post('/api/plan', requireApiKey, (req, res) => {
-    const parsed = parseCallRequest(req.body);
+    const withRecipe = applyRecipe(req.body ?? {});
+    if (!withRecipe.ok) return res.status(400).json({ error: 'invalid_request', details: withRecipe.errors });
+    const parsed = parseCallRequest(withRecipe.body);
     if (!parsed.ok) return res.status(400).json({ error: 'invalid_request', details: parsed.errors });
     const language = languageProfile(parsed.request.language);
     const plan = compilePlan({
@@ -690,6 +695,11 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       plan,
       note: 'No call was placed and nothing was spent. POST /api/calls with the same body to dial it.',
     });
+  });
+
+  /** The named recipes: a starting point for a caller who knows what they want. */
+  app.get('/api/recipes', requireApiKey, (_req, res) => {
+    res.json({ count: listRecipes().length, recipes: listRecipes() });
   });
 
   /** One flag, and no new call is placed. The fastest way to stop a loop. */
