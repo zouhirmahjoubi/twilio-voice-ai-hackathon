@@ -16,7 +16,7 @@ import { createCallQueue } from './queue.js';
 import { createOutboundAgent, buildGreeting } from './agents/outbound.js';
 import { createInboundAgent } from './agents/inbound.js';
 import { inboundGreeting } from './agents/prompts.js';
-import { languageProfile, LANGUAGES } from './languages.js';
+import { languageProfile, LANGUAGES, AUTO_LANGUAGE } from './languages.js';
 import { parseCallRequest, normalizeResult } from './result.js';
 import { compilePlan } from './plan.js';
 import { normalizeTargets, createChain, nextStep, rowForJob, CHAIN_MAX_TARGETS } from './chain.js';
@@ -203,7 +203,20 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   }
 
   /** TwiML voice settings for the language the call is being conducted in. */
-  function voiceFor(language) {
+  function voiceFor(language, request = null) {
+    if (request?.language === AUTO_LANGUAGE) {
+      // The recogniser classifies each utterance and tags every prompt with the
+      // language it heard; the session switches the voice to match.
+      return {
+        ttsProvider: language.ttsProvider,
+        voice: language.voice,
+        transcriptionProvider: language.transcriptionProvider,
+        speechModel: language.speechModel,
+        ttsLanguage: language.bcp47,
+        transcriptionLanguage: 'multi',
+        failover: language.failover ? { code: language.bcp47, ...language.failover } : null,
+      };
+    }
     return {
       ttsProvider: language.ttsProvider,
       voice: language.voice,
@@ -276,7 +289,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
         greeting,
         actionUrl: `${config.publicBaseUrl}/voice/relay-action?call_id=${encodeURIComponent(job.id)}`,
         customParameters: { call_id: job.id, mode: 'inbound' },
-        voice: voiceFor(language),
+        voice: voiceFor(language, job.request),
         languages: declaredLanguages(),
       }),
     );
@@ -341,7 +354,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
         actionUrl: `${config.publicBaseUrl}/voice/relay-action?call_id=${encodeURIComponent(job.id)}`,
         customParameters: { call_id: job.id, mode: 'outbound' },
         hints: hintsFor(job.request),
-        voice: voiceFor(language),
+        voice: voiceFor(language, job.request),
         languages: declaredLanguages(),
       }),
     );

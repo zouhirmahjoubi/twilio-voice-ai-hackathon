@@ -134,7 +134,7 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
             session.onPartial?.(message.voicePrompt, state);
             return;
           }
-          await session.onPrompt(message.voicePrompt);
+          await session.onPrompt(message.voicePrompt, { lang: message.lang ?? null });
           break;
         }
         case 'interrupt':

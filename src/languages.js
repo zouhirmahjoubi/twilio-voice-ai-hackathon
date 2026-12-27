@@ -73,6 +73,19 @@ export function resolveLanguage(code) {
   return LANGUAGES[key] ?? null;
 }
 
+/**
+ * Automatic detection. `transcriptionLanguage="multi"` makes the speech
+ * recogniser classify each utterance and attach a BCP-47 tag to every prompt
+ * (verified against Twilio's websocket-messages docs, 2026-12-27).
+ */
+export const AUTO_LANGUAGE = 'auto';
+
+/** "fr-CA" or "fr" -> "fr", when we have a voice for it. */
+export function codeForTag(tag) {
+  const key = String(tag ?? '').trim().toLowerCase().slice(0, 2);
+  return LANGUAGES[key] ? key : null;
+}
+
 export function languageProfile(code) {
   return resolveLanguage(code) ?? LANGUAGES.en;
 }

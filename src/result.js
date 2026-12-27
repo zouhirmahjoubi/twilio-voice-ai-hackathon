@@ -1,5 +1,5 @@
 import { estimateCallCost } from './pricing.js';
-import { LANGUAGE_CODES, languageProfile, resolveLanguage } from './languages.js';
+import { LANGUAGE_CODES, languageProfile, resolveLanguage, AUTO_LANGUAGE } from './languages.js';
 import { validateResultAgainstRequest } from './contract.js';
 import { TONES, toneProfile } from './tone.js';
 import { parsePronunciation } from './pronounce.js';
@@ -60,7 +60,7 @@ export function parseCallRequest(body = {}) {
   }
 
   const languageCode = String(body.language ?? 'en').trim().toLowerCase();
-  if (body.language != null && !resolveLanguage(languageCode)) {
+  if (body.language != null && languageCode !== AUTO_LANGUAGE && !resolveLanguage(languageCode)) {
     errors.push(`Unsupported language "${body.language}". Supported: ${LANGUAGE_CODES.join(', ')}.`);
   }
 
@@ -100,7 +100,7 @@ export function parseCallRequest(body = {}) {
         accept_alternative_time: body.constraints?.accept_alternative_time !== false,
         accept_alternative_date: body.constraints?.accept_alternative_date === true,
       },
-      language: resolveLanguage(languageCode)?.code ?? 'en',
+      language: languageCode === AUTO_LANGUAGE ? AUTO_LANGUAGE : resolveLanguage(languageCode)?.code ?? 'en',
       tone: toneProfile(tone).name,
       pronounce: pronunciation.map,
       must_ask: Array.isArray(mustAsk) ? mustAsk.map((q) => String(q).trim()) : [],

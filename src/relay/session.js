@@ -11,6 +11,7 @@ import {
 } from '../speech.js';
 import { unsupportedClaims, readBackLine } from '../guardrails.js';
 import { applyPronunciation } from '../pronounce.js';
+import { AUTO_LANGUAGE, codeForTag, languageProfile } from '../languages.js';
 
 /**
  * One live phone conversation.
@@ -49,6 +50,10 @@ export class CallSession {
     this.awaitingReadBack = false;
     this.readBackDone = false;
     this.guardrails = [];
+    // With language: "auto" the recogniser says what it heard and the session
+    // answers in that language, switching voice when it changes.
+    this.requestedLanguage = job.request?.language ?? 'en';
+    this.activeLanguage = this.requestedLanguage === AUTO_LANGUAGE ? null : this.requestedLanguage;
     // Model token counts are cumulative on the client; remember where this call started.
     this.usageAtStart = { ...(llm.usage ?? {}) };
     // Turns run one at a time. A caller who speaks twice while the model is
@@ -84,17 +89,18 @@ export class CallSession {
   }
 
   /** Caller finished a turn. Turns are queued so they never interleave. */
-  onPrompt(text) {
+  onPrompt(text, meta = {}) {
     const utterance = String(text ?? '').trim();
     if (this.finished || !utterance) return this.turnChain;
-    this.turnChain = this.turnChain.then(() => this.runTurn(utterance)).catch((err) => {
+    this.turnChain = this.turnChain.then(() => this.runTurn(utterance, meta)).catch((err) => {
       this.logger.error(`[call ${this.id}] turn chain error:`, err.message);
     });
     return this.turnChain;
   }
 
-  async runTurn(utterance) {
+  async runTurn(utterance, meta = {}) {
     if (this.finished) return;
+    this.followLanguage(meta.lang);
     this.clearIdle();
     this.idleNudges = 0;
     this.turnCount += 1;
@@ -131,7 +137,7 @@ export class CallSession {
       } else if (isAgreement(utterance)) {
         this.readBackDone = true;
         this.record('system', 'read-back confirmed by the person');
-        this.say(closingLine(this.job.request?.language ?? 'en'));
+        this.say(closingLine(this.activeLanguage ?? this.requestedLanguage));
         await this.finish('read_back_confirmed');
         return;
       } else {
@@ -167,7 +173,7 @@ export class CallSession {
           if (timing.first_token_ms == null) timing.first_token_ms = Date.now() - timing.started_at;
           // A name or address in another script is spoken in that language, even
           // in an English call: a mis-heard name is the whole failure.
-          const lang = speechLangFor(token, this.job.request?.language ?? 'en');
+          const lang = speechLangFor(token, this.activeLanguage ?? 'en');
           // Text-to-speech would read asterisks and hashes out loud.
           const clean = normalizeToken(token);
           if (!clean) return;
@@ -372,6 +378,25 @@ export class CallSession {
     return false;
   }
 
+  /**
+   * The person switched language. Say nothing about it, switch the voice and
+   * tell the model which language to answer in.
+   */
+  followLanguage(tag) {
+    if (this.requestedLanguage !== AUTO_LANGUAGE) return;
+    const code = codeForTag(tag);
+    if (!code || code === this.activeLanguage) return;
+    this.activeLanguage = code;
+    const profile = languageProfile(code);
+    this.record('system', `heard ${profile.label}, answering in it`);
+    this.messages.push({
+      role: 'system',
+      content: `The person is speaking ${profile.label}. Answer in ${profile.label}.`,
+    });
+    // Switch the voice mid-session; every language is already declared in TwiML.
+    this.sink.send({ type: 'language', ttsLanguage: profile.bcp47, transcriptionLanguage: 'multi' });
+  }
+
   /** Is this finish worth a read-back? Only a real arrangement, only once. */
   shouldReadBack(args = {}) {
     if (this.config.readBackBeforeAgree === false) return false;
@@ -449,7 +474,7 @@ export class CallSession {
       callId: this.id,
       status: statusFor(raw.outcome),
       objective: this.job.request?.objective ?? null,
-      language: this.job.request?.language ?? 'en',
+      language: this.activeLanguage ?? (this.requestedLanguage === AUTO_LANGUAGE ? 'en' : this.requestedLanguage),
       transcript: this.transcript,
       startedAt: this.startedAt,
       endedAt: this.endedAt,
