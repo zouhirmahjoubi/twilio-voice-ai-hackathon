@@ -94,7 +94,7 @@ export function parseCallRequest(body = {}) {
 export function normalizeResult(raw = {}, context = {}) {
   const outcome = OUTCOMES.includes(raw.outcome) ? raw.outcome : 'incomplete';
   const confirmation = {
-    reference: clean(raw.reference ?? raw.confirmation?.reference),
+    reference: normalizeReference(raw.reference ?? raw.confirmation?.reference),
     date: clean(raw.date ?? raw.confirmation?.date),
     time: clean(raw.time ?? raw.confirmation?.time),
     party_size: toInt(raw.party_size ?? raw.confirmation?.party_size),
@@ -212,6 +212,28 @@ function friendlyDate(value) {
   const date = new Date(`${value}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return String(value ?? '');
   return date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+}
+
+const AR_NUMBER_WORDS = {
+  'صفر': '0', 'واحد': '1', 'واحدة': '1', 'اثنين': '2', 'اثنان': '2', 'ثلاثة': '3',
+  'أربعة': '4', 'اربعة': '4', 'خمسة': '5', 'ستة': '6', 'سبعة': '7', 'ثمانية': '8',
+  'تسعة': '9', 'عشرة': '10',
+};
+
+/**
+ * A confirmation reference is only useful to an agent as something it can quote
+ * back, so "أربعة أربعة سبعة واحد" and "٤٤٧١" both become "4471".
+ */
+function normalizeReference(value) {
+  if (value == null) return null;
+  let text = String(value).trim();
+  if (!text) return null;
+  text = text.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  const words = text.split(/[\s\-–—،,]+/).filter(Boolean);
+  if (words.length > 1 && words.every((word) => AR_NUMBER_WORDS[word])) {
+    return words.map((word) => AR_NUMBER_WORDS[word]).join('');
+  }
+  return text;
 }
 
 function clean(value) {

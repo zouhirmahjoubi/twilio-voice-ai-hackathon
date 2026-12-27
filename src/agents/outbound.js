@@ -99,7 +99,7 @@ function mergeExtraction(extracted, pending, requestDate = null) {
 
   // Models mis-hear years ("January two" becomes this January). A date in the
   // past is never the booking that was asked for, so fall back to the request.
-  const requestedDate = arguments[0]?.requestDate ?? null;
+  const requestedDate = requestDate;
   if (confirmation.date && isPastDate(confirmation.date)) {
     const fallback = extracted.confirmation?.date && !isPastDate(extracted.confirmation.date)
       ? extracted.confirmation.date

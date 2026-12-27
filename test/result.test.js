@@ -84,7 +84,9 @@ test('an Arabic booking comes back in Arabic, not transliterated', () => {
   );
   assert.equal(result.language, 'ar');
   assert.equal(result.confirmation.name, 'زهير');
-  assert.equal(result.confirmation.reference, 'R-٤٤٧١');
+  // The digits are deliberately normalised to ASCII so an agent can quote the
+  // reference back; the letters keep their own script.
+  assert.equal(result.confirmation.reference, 'R-4471');
   assert.match(result.summary, /تم تأكيد/);
 });
 
@@ -103,4 +105,13 @@ test('an Arabic result never comes back with an English summary', () => {
   );
   assert.match(result.summary, /[\u0600-\u06FF]/);
   assert.match(result.summary, /زهير/);
+});
+
+test('a reference spoken as Arabic number words becomes digits', () => {
+  const result = normalizeResult(
+    { outcome: 'confirmed', reference: 'أربعة أربعة سبعة واحد', time: '20:00', party_size: 2, name: 'زهير' },
+    { callId: 'call_ref', seconds: 40, language: 'ar' },
+  );
+  assert.equal(result.confirmation.reference, '4471');
+  assert.equal(normalizeResult({ outcome: 'confirmed', reference: '٤٤٧١' }, { callId: 'x' }).confirmation.reference, '4471');
 });
