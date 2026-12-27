@@ -167,6 +167,10 @@ function mergeExtraction(extracted, pending, requestDate = null) {
       : Array.isArray(extracted.alternatives)
         ? extracted.alternatives
         : [],
+    // The approval gate is the caller's own decision to make: it survives the
+    // extraction pass untouched.
+    approval_required: pending.approval_required ?? extracted.approval_required ?? null,
+    retry: extracted.retry ?? pending.retry ?? null,
     summary: pick(extracted.summary, null),
     confidence: typeof extracted.confidence === 'number' ? extracted.confidence : null,
     notes,

@@ -11,6 +11,7 @@ import {
 } from '../speech.js';
 import { unsupportedClaims, readBackLine } from '../guardrails.js';
 import { applyPronunciation } from '../pronounce.js';
+import { checkCommitment, approvalLine } from '../approval.js';
 import { AUTO_LANGUAGE, codeForTag, languageProfile } from '../languages.js';
 
 /**
@@ -106,6 +107,27 @@ export class CallSession {
     this.turnCount += 1;
     this.record('person', utterance);
     this.messages.push({ role: 'user', content: utterance });
+
+    // A price above the caller's ceiling is a decision for the caller, not for
+    // the agent. Say so out loud, end the call, and report what needs approving.
+    const commitment = checkCommitment(utterance, { maxPrice: this.job.request?.constraints?.max_price });
+    if (commitment.blocked) {
+      this.record('system', `approval needed: ${commitment.reason}`);
+      this.pendingResult = {
+        outcome: 'needs_approval',
+        notes: commitment.reason,
+        approval_required: {
+          price: commitment.price,
+          limit: commitment.limit,
+          reason: commitment.reason,
+          quote: commitment.price.quote,
+        },
+        extractionSource: 'approval_gate',
+      };
+      this.say(approvalLine(this.activeLanguage ?? this.requestedLanguage));
+      await this.finish('needs_approval');
+      return;
+    }
 
     // Hold music and "please wait" announcements. A caller agent that sits on
     // hold silently burns minutes, so the wait has a ceiling.

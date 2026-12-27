@@ -333,6 +333,16 @@ Checked in this order, before anything is dialled, each with a plain reason:
 
 `Idempotency-Key` on `POST /api/calls` is the other half: the same key twice returns the first call with `idempotent_replay: true` instead of dialling again. The estimates come from the calls this process still remembers, which is honest for a demo service and not a substitute for Twilio's own usage API.
 
+### Money stays with the caller
+
+A request can carry a ceiling:
+
+```json
+{ "constraints": { "max_price": { "amount": 20, "currency": "USD" } } }
+```
+
+When the person on the phone names a price above it, the agent does not agree, does not haggle and does not convert: it says "I need to confirm that amount with the person I am calling for. I will call you back.", ends the call, and returns `outcome: "needs_approval"` with `approval_required: {price, limit, reason, quote}`. The caller decides, then calls again. A price in a different currency from the limit also stops the call, because a quiet conversion is exactly the kind of mistake this exists to prevent. With no ceiling set, nothing changes.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -405,7 +415,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-101 tests, no network, no account:
+106 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -435,6 +445,7 @@ npm test
 - an auto call asks for multi-language recognition, answers in the language it hears, and does not switch twice for the same language
 - every result carries a badge: duration, estimated cost, p50 first-token time
 - an idempotency key makes one call, a duplicate inside the window is refused, the kill switch stops new calls, and a call past the daily cap is refused with the numbers
+- a price above the caller's ceiling ends the call with nothing agreed and the amount returned for a decision
 
 ### Running a call without a phone or a model
 

@@ -19,6 +19,10 @@ export function outboundSystemPrompt({ request, today, language, mustAsk = [] })
   const limits = [];
   if (constraints?.earliest_time) limits.push(`not earlier than ${spokenTime(constraints.earliest_time)}`);
   if (constraints?.latest_time) limits.push(`not later than ${spokenTime(constraints.latest_time)}`);
+  const maxPrice = constraints?.max_price;
+  const moneyRule = maxPrice
+    ? `You may commit to at most ${maxPrice.amount} ${maxPrice.currency ?? ''}. If the person names a price above that, do not agree and do not negotiate: say you must confirm the amount with the person you are calling for and that you will call back, then call finish_call with outcome needs_approval.`
+    : null;
   const alternativeRule = constraints?.accept_alternative_time
     ? `If the exact time is unavailable, you may accept the closest time ${limits.length ? limits.join(' and ') : 'they offer'}.`
     : 'If the exact time is unavailable, do not accept a different time. Note what they offered and call finish_call.';
@@ -51,7 +55,7 @@ HOW TO TALK
 - If you are put on hold, say "Sure, I will wait", then stay quiet until someone speaks.
 - If the right move is silence, call stay_silent with no text instead of filling the pause.
 - ${alternativeRule}
-- If you do not know something, say you will check with ${details.name ?? 'the requester'}. Never invent a price, a policy or a confirmation number.
+${moneyRule ? `- ${moneyRule}\n` : ''}- If you do not know something, say you will check with ${details.name ?? 'the requester'}. Never invent a price, a policy or a confirmation number.
 - If you reach voicemail, do not leave a booking. Say you will call back and call finish_call with outcome voicemail.
 
 ${mustAskSection(mustAsk)}${pronunciationRules(request.pronounce)}BEFORE YOU HANG UP

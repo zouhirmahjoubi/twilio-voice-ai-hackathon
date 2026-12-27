@@ -20,6 +20,9 @@ export const OUTCOMES = [
   'reached_human',
   'ivr_dead_end',
   'hung_up',
+  // The person named a price above what the caller allowed, so nothing was
+  // agreed and the caller has to decide.
+  'needs_approval',
 ];
 
 const E164 = /^\+[1-9]\d{6,14}$/;
@@ -68,6 +71,16 @@ export function parseCallRequest(body = {}) {
   if (body.tone != null && !TONES.includes(tone)) {
     errors.push(`Unsupported tone "${body.tone}". Supported: ${TONES.join(', ')}.`);
   }
+  const maxPrice = body.constraints?.max_price ?? null;
+  if (maxPrice != null) {
+    const amount = Number(maxPrice.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      errors.push('`constraints.max_price.amount` must be a positive number.');
+    } else if (maxPrice.currency != null && !/^[A-Za-z]{3}$/.test(String(maxPrice.currency))) {
+      errors.push('`constraints.max_price.currency` must be a three-letter code, for example USD or EUR.');
+    }
+  }
+
   const mustAsk = body.must_ask == null ? [] : body.must_ask;
   if (!Array.isArray(mustAsk) || mustAsk.length > 8 || mustAsk.some((q) => typeof q !== 'string' || !q.trim())) {
     errors.push('`must_ask` must be an array of up to eight non-empty questions.');
@@ -99,6 +112,9 @@ export function parseCallRequest(body = {}) {
         earliest_time: body.constraints?.earliest_time ?? null,
         accept_alternative_time: body.constraints?.accept_alternative_time !== false,
         accept_alternative_date: body.constraints?.accept_alternative_date === true,
+        max_price: maxPrice
+          ? { amount: Number(maxPrice.amount), currency: maxPrice.currency ? String(maxPrice.currency).toUpperCase() : null }
+          : null,
       },
       language: languageCode === AUTO_LANGUAGE ? AUTO_LANGUAGE : resolveLanguage(languageCode)?.code ?? 'en',
       tone: toneProfile(tone).name,
@@ -147,6 +163,7 @@ export function normalizeResult(raw = {}, context = {}) {
     alternatives,
     contradictions: Array.isArray(raw.contradictions) ? raw.contradictions : [],
     retry: raw.retry ?? null,
+    approval_required: raw.approval_required ?? null,
     summary: summaryFor(clean(raw.summary), outcome, confirmation, context),
     confidence: typeof raw.confidence === 'number' ? Math.min(1, Math.max(0, raw.confidence)) : null,
     transcript: context.transcript ?? [],
