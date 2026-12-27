@@ -1,0 +1,119 @@
+[
+  {
+    "name": "confirmed-en",
+    "request": { "objective": "book_table", "details": { "party_size": 2, "date": "2027-01-02", "time": "20:00", "name": "Zouhir" } },
+    "transcript": [
+      { "role": "agent", "text": "I would like to book a table for two on January 2nd at eight pm, under Zouhir." },
+      { "role": "person", "text": "Two at eight? Yes, that works. Your reference is R four four seven one." },
+      { "role": "agent", "text": "Let me read that back: January 2nd, 8 pm, 2, Zouhir. Have I got that right?" },
+      { "role": "person", "text": "Yes, that's right." }
+    ],
+    "raw": { "outcome": "confirmed", "reference": "R-4471", "date": "2027-01-02", "time": "20:00", "party_size": 2, "name": "Zouhir", "summary": "Table for two at eight." },
+    "expect": { "outcome": "confirmed", "success": true, "confirmation": { "reference": "R-4471", "time": "20:00", "party_size": 2 } }
+  },
+  {
+    "name": "alternative-offered",
+    "request": { "objective": "book_table", "details": { "party_size": 2, "date": "2027-01-02", "time": "20:00", "name": "Zouhir" } },
+    "transcript": [
+      { "role": "agent", "text": "Do you have a table for two at eight?" },
+      { "role": "person", "text": "Eight is full, but we can do nine fifteen." }
+    ],
+    "raw": { "outcome": "alternative_offered", "time": "21:15", "date": "2027-01-02", "party_size": 2, "alternatives": [{ "time": "21:15", "note": "later seating" }], "summary": "Offered nine fifteen." },
+    "expect": { "outcome": "alternative_offered", "success": false, "confirmation": { "time": "21:15" } }
+  },
+  {
+    "name": "declined-full",
+    "request": { "objective": "book_table", "details": { "party_size": 4, "date": "2027-01-02", "time": "20:00", "name": "Zouhir" } },
+    "transcript": [
+      { "role": "agent", "text": "A table for four at eight on January 2nd." },
+      { "role": "person", "text": "No, sorry, we are fully booked that night." }
+    ],
+    "raw": { "outcome": "declined", "summary": "Fully booked." },
+    "expect": { "outcome": "declined", "success": false }
+  },
+  {
+    "name": "voicemail",
+    "request": { "objective": "ask_question", "details": { "question": "Do you take cards?" } },
+    "transcript": [],
+    "raw": { "outcome": "voicemail", "summary": "Reached voicemail." },
+    "expect": { "outcome": "voicemail", "success": false }
+  },
+  {
+    "name": "no-answer",
+    "request": { "objective": "ask_question", "details": { "question": "Do you take cards?" } },
+    "transcript": [],
+    "raw": { "outcome": "no_answer", "summary": "Nobody answered." },
+    "expect": { "outcome": "no_answer", "success": false }
+  },
+  {
+    "name": "wrong-number",
+    "request": { "objective": "book_table", "details": { "party_size": 2, "date": "2027-01-02", "time": "20:00", "name": "Zouhir" } },
+    "transcript": [
+      { "role": "agent", "text": "Is this Chez Amine?" },
+      { "role": "person", "text": "No, this is a pharmacy." }
+    ],
+    "raw": { "outcome": "wrong_number", "summary": "A pharmacy answered." },
+    "expect": { "outcome": "wrong_number", "success": false }
+  },
+  {
+    "name": "needs-approval",
+    "request": { "objective": "ask_question", "details": { "question": "How much is a diagnostic?" } },
+    "transcript": [
+      { "role": "agent", "text": "How much is a diagnostic?" },
+      { "role": "person", "text": "It is 35 dollars." }
+    ],
+    "raw": { "outcome": "needs_approval", "approval_required": { "price": { "amount": 35, "currency": "USD" }, "limit": { "amount": 20, "currency": "USD" }, "reason": "35 USD is above the 20 USD limit" }, "summary": "Needs approval." },
+    "expect": { "outcome": "needs_approval", "success": false }
+  },
+  {
+    "name": "invented-reference-blanked",
+    "request": { "objective": "book_table", "details": { "party_size": 2, "date": "2027-01-02", "time": "20:00", "name": "Zouhir" } },
+    "transcript": [
+      { "role": "agent", "text": "A table for two at eight on January 2nd, under Zouhir." },
+      { "role": "person", "text": "Yes, that is fine. See you then." }
+    ],
+    "raw": { "outcome": "confirmed", "reference": "R-9999", "date": "2027-01-02", "time": "20:00", "party_size": 2, "name": "Zouhir", "summary": "Booked." },
+    "expect": { "outcome": "confirmed", "success": true, "confirmation": { "reference": null }, "blanked": ["reference"] }
+  },
+  {
+    "name": "invented-time-downgraded",
+    "request": { "objective": "book_table", "details": {} },
+    "transcript": [
+      { "role": "agent", "text": "Could I book a table for two?" },
+      { "role": "person", "text": "Let me see. Yes, I can fit you in." }
+    ],
+    "raw": { "outcome": "confirmed", "time": "19:00", "date": "2027-03-05", "party_size": 2, "summary": "Booked." },
+    "expect": { "outcome": "confirmed", "success": false, "confirmation": { "time": null, "date": null }, "blanked": ["time", "date"] }
+  },
+  {
+    "name": "confirmed-arabic",
+    "request": { "objective": "book_table", "language": "ar", "details": { "party_size": 2, "date": "2027-01-02", "time": "20:00", "name": "زهير" } },
+    "transcript": [
+      { "role": "agent", "text": "أرغب في حجز طاولة لشخصين يوم الثاني من يناير على الساعة الثامنة مساءً باسم زهير." },
+      { "role": "person", "text": "نعم، طاولة لشخصين على الثامنة، رقم التأكيد أربعة أربعة سبعة واحد." }
+    ],
+    "raw": { "outcome": "confirmed", "reference": "4471", "date": "2027-01-02", "time": "20:00", "party_size": 2, "name": "زهير", "summary": "Confirmed 2 people, reference 4471." },
+    "expect": { "outcome": "confirmed", "success": true, "confirmation": { "name": "زهير", "reference": "4471" } }
+  },
+  {
+    "name": "hung-up-mid-sentence",
+    "request": { "objective": "ask_question", "details": { "question": "Do you deliver?" } },
+    "transcript": [
+      { "role": "agent", "text": "Do you deliver to the medina?" },
+      { "role": "person", "text": "We do, but only until" }
+    ],
+    "raw": { "outcome": "hung_up", "summary": "The line dropped mid-answer." },
+    "expect": { "outcome": "hung_up", "success": false }
+  },
+  {
+    "name": "ivr-dead-end",
+    "request": { "objective": "ask_question", "details": { "question": "What are your hours?" } },
+    "transcript": [
+      { "role": "person", "text": "Please press one for sales, two for support." },
+      { "role": "agent", "text": "I will try one." },
+      { "role": "system", "text": "pressed 1", "dtmf": true }
+    ],
+    "raw": { "outcome": "ivr_dead_end", "summary": "The menu led nowhere." },
+    "expect": { "outcome": "ivr_dead_end", "success": false }
+  }
+]
