@@ -172,7 +172,7 @@ Or run a whole outbound conversation with no phone line at all:
 LLM_PROVIDER=mock npm run simulate
 ```
 
-Both write a normal structured result. `npm test` runs 17 tests, including a full relay conversation over a real WebSocket.
+Both write a normal structured result. `npm test` runs 166 tests, including a full relay conversation over a real WebSocket.
 
 ### With a real number
 
@@ -497,12 +497,17 @@ Dialling the number reaches the same agent. It explains what the line does and c
 
 ## What is a stub
 
+The short version is [docs/audit.md](docs/audit.md): what is documented, what is checked, and what is still unproven. This list is the detail.
+
 - **The mock model.** `LLM_PROVIDER=mock` is a scripted double for offline tests. Never demo or record with it.
-- **The real model path** has never run here: no API key was available. The code is complete but unexercised.
+- **The server's real-model path** has not been exercised from this service: every test here runs the scripted double. The browser demo on the live page has run `qwen/qwen3.8-27b` on Groq (that is where the 180–400 ms figure in [docs/latency.md](docs/latency.md) comes from), but that path calls the provider from the browser, not from this code.
 - **No call has been placed.** See the status table above.
 - **The store is one JSON file** in `data/`. Fine for a demo, not for concurrency.
 - **Chains live in memory.** A restart forgets which chain a call belongs to; the calls themselves survive in `data/calls.json`.
 - **`ask_question`** shares the whole pipeline with `book_table` but its extraction prompt is the booking one; treat its output as rougher.
+- **The retention purge runs on demand** (`POST /api/maintenance/purge`), not on a timer: there is no scheduler in this build.
+- **The MCP server** passes the API key through and adds no authority of its own; it is only as safe as the HTTP API behind it.
+- **`/api/reliability` and `/api/usage`** count only the calls this process still remembers, which is honest for a demo and not an accounting system.
 
 ## What it costs to make it real
 
@@ -633,7 +638,7 @@ Most hackathons filter on a few mechanical things before anyone reads the code. 
 
 - **Public repository**, with the MIT licence GitHub detects as MIT (the About panel says so).
 - **English** everywhere: README, code comments, UI, API messages.
-- **Testing instructions that work with no account and no network**: `npm test`, 130 tests, no key, no phone.
+- **Testing instructions that work with no account and no network**: `npm test`, 166 tests, no key, no phone.
 - **A description and topics on the repo** that say what it is and what it uses, rather than what the build plan was.
 - **The required API is central**: Twilio Conversation Relay is the voice path, not a wrapper around something else.
 

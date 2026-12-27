@@ -84,7 +84,7 @@ Smaller decisions: no Twilio SDK (TwiML as a string, one `fetch` to the REST API
 
 **Making the result survive translation.** Arabic exposed four bugs that English never did: a past-date guard reading a parameter that did not exist, an English summary on an Arabic call, a reference spoken as "أربعة أربعة سبعة واحد" instead of 4471, and a restaurant answering with a translated name being treated as a wrong number. Each one is fixed and each one has a test.
 
-**Testing without a phone.** No number, no funded account. So the repo has a fake Conversation Relay that opens the same WebSocket and sends the same messages, a simulator that runs a whole call with a model playing the restaurant, and 23 tests. The conversation loop is provable without a phone line.
+**Testing without a phone.** No number, no funded account. So the repo has a fake Conversation Relay that opens the same WebSocket and sends the same messages, a simulator that runs a whole call with a model playing the restaurant, and 166 tests. The conversation loop is provable without a phone line.
 
 ## Accomplishments
 
@@ -115,7 +115,7 @@ Node.js, Express, `ws`, Twilio Conversation Relay, TwiML, the Twilio REST API, G
 - **French has not been through a real conversation.** The TwiML, greeting, prompt and tests are in place; the live run is not done.
 - **Free tiers rate-limit.** Groq's free tier allows about 7,000 input tokens per minute, which is roughly one full call. The page says so instead of failing quietly.
 - `ask_question` shares the booking extraction prompt and is rougher than `book_table`.
-- The store is one JSON file, and there is no queue or retry around a failed dial.
+- The store is one JSON file. There is a queue for concurrency and a retry endpoint, but neither survives a restart: the queue and the chains live in memory.
 
 ## Screenshots to use
 

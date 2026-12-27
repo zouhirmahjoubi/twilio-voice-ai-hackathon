@@ -52,7 +52,7 @@ Show three things quickly, in the transcript:
 2. **A refusal to invent.** A turn where the model starts to give a price nobody mentioned, and the agent corrects itself out loud. The result carries `guardrails`.
 3. **A number nobody picked up.** `outcome: "no_answer"`, and `retry.after` when the person said when to call back.
 
-The point to say: *"Three of these ran in the tests: 93 of them, no network, no account."*
+The point to say: *"All of these run in the tests: 166 of them, no network, no account."*
 
 ## 1:50–2:20 — one objective, five numbers
 
