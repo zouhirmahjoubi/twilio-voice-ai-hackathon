@@ -129,7 +129,7 @@ agent                Call Relay                          Twilio                 
 - The model is any OpenAI-compatible chat completions endpoint: OpenAI, OpenRouter, Groq, Together, a local vLLM or Ollama.
 - The result comes from two places: a `finish_call` tool the model calls while the person is still on the line, and, if that never happens, a second pass that reads the transcript. The tool call wins where they disagree, because it was written during the call.
 
-More detail, including why the loop is built this way and a sequence diagram of one turn: [docs/architecture.md](docs/architecture.md). The three-minute demo shot list is [docs/demo-script.md](docs/demo-script.md).
+More detail, including why the loop is built this way and a sequence diagram of one turn: [docs/architecture.md](docs/architecture.md). The three-minute demo shot list is [docs/demo-script.md](docs/demo-script.md), and [docs/latency.md](docs/latency.md) says what this build measures, what it has measured, and what it cannot measure without a funded account.
 
 ## Run it
 
