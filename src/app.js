@@ -12,6 +12,7 @@ import { Recorder } from './recording.js';
 import { deliverCallback } from './webhook.js';
 import { checkCallWindow } from './hours.js';
 import { createSuppressionList } from './suppression.js';
+import { createCallQueue } from './queue.js';
 import { createOutboundAgent, buildGreeting } from './agents/outbound.js';
 import { createInboundAgent } from './agents/inbound.js';
 import { inboundGreeting } from './agents/prompts.js';
@@ -28,6 +29,31 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   const llm = providedLLM ?? createLLM(config.llm);
   const dialer = createDialer({ config, logger });
   const suppression = createSuppressionList({ dataDir: config.dataDir });
+  const callQueue = createCallQueue({ maxConcurrent: config.maxConcurrentCalls, logger });
+  const queueWaiting = [];
+
+  /** Start the next queued call, if there is room and one is waiting. */
+  async function drainQueue() {
+    while (queueWaiting.length > 0) {
+      const id = queueWaiting[0];
+      const job = store.get(id);
+      if (!job) {
+        queueWaiting.shift();
+        continue;
+      }
+      if (!callQueue.reserve(id)) return;
+      queueWaiting.shift();
+      try {
+        const call = await dialer.placeOutboundCall(job);
+        store.update(id, { status: 'dialing', twilio: { call_sid: call.sid } });
+      } catch (err) {
+        callQueue.release(id);
+        logger.error(`[queue] could not place call ${id}: ${err.message}`);
+        store.update(id, { status: 'failed', error: err.message });
+        notifyFinished(id);
+      }
+    }
+  }
   const runtime = describeRuntime();
 
   // ---- finished-call fan-out: long polls and callbacks ----
@@ -58,6 +84,8 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   }
 
   async function onFinished(result, job) {
+    callQueue.release(job.id);
+    drainQueue().catch((err) => logger.error('[queue] drain failed:', err.message));
     notifyFinished(job.id);
     const callbackUrl = job.request?.callback_url;
     if (!callbackUrl) return;
@@ -342,10 +370,23 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       });
     }
 
+    if (!callQueue.reserve(job.id)) {
+      store.update(job.id, { status: 'queued', queued_at: new Date().toISOString() });
+      queueWaiting.push(job.id);
+      return res.status(202).json({
+        call_id: job.id,
+        status: 'queued',
+        queue_position: queueWaiting.length,
+        detail: `At most ${config.maxConcurrentCalls} calls run at once; this one starts when a slot frees.`,
+        result_url: `${config.publicBaseUrl}/api/calls/${job.id}`,
+      });
+    }
+
     try {
       const call = await dialer.placeOutboundCall(job);
       store.update(job.id, { status: 'dialing', twilio: { call_sid: call.sid } });
     } catch (err) {
+      callQueue.release(job.id);
       logger.error(`[api] could not place call ${job.id}: ${err.message}`);
       store.update(job.id, { status: 'failed', error: err.message });
       return res.status(502).json({

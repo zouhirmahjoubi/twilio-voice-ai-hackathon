@@ -236,6 +236,10 @@ Other endpoints:
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
 
+### Concurrency
+
+`MAX_CONCURRENT_CALLS` (default 4) caps simultaneous calls. Past that, a request comes back `202` with `status: "queued"` and a queue position, and starts when a slot frees. Twilio answers a burst with error 64109 and drops the call; this turns that into a wait.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -269,6 +273,7 @@ Not built yet: the finer events (`call.started`, `call.field_filled`).
 | `needs_human_check` | The fields whose confidence fell below 0.6, so an agent knows what to re-ask instead of trusting everything flat |
 | `contract` | The result checked against the request. An error here clears `success`: a booking for four when two were asked for cannot pass as success |
 | `budget_hit` | Which budget stopped the call, if one did |
+| `contradictions` | Fields where the in-call tool call and the post-call extraction disagreed, with both values. Two independent reads disagreeing is a signal, not noise to average |
 | `latency` | Time to first token, p50 and p90, measured per turn |
 
 A `confirmed` booking with no time and no reference is downgraded to `incomplete` before it reaches you. A model that says "success" about a refusal cannot turn it into a booking.
@@ -306,7 +311,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-54 tests, no network, no account:
+57 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model

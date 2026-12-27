@@ -139,3 +139,13 @@ test('every extracted field points at the sentence it came from', () => {
   // The agent said the name, the person never did: still evidence, weaker.
   assert.equal(result.evidence.name.speaker, 'agent');
 });
+
+test('times and dates are normalised into one shape', async () => {
+  const { normalizeTime, normalizeDate } = await import('../src/result.js');
+  assert.equal(normalizeTime('8 pm'), '20:00');
+  assert.equal(normalizeTime('8:30 pm'), '20:30');
+  assert.equal(normalizeTime('20h00'), '20:00');
+  assert.equal(normalizeTime('9'), '09:00');
+  assert.equal(normalizeDate('02/01/2027'), '2027-01-02');
+  assert.equal(normalizeDate('2027-01-02'), '2027-01-02');
+});

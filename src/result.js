@@ -104,8 +104,8 @@ export function normalizeResult(raw = {}, context = {}) {
   const outcome = OUTCOMES.includes(raw.outcome) ? raw.outcome : 'incomplete';
   const confirmation = {
     reference: normalizeReference(raw.reference ?? raw.confirmation?.reference),
-    date: clean(raw.date ?? raw.confirmation?.date),
-    time: clean(raw.time ?? raw.confirmation?.time),
+    date: normalizeDate(raw.date ?? raw.confirmation?.date),
+    time: normalizeTime(raw.time ?? raw.confirmation?.time),
     party_size: toInt(raw.party_size ?? raw.confirmation?.party_size),
     name: clean(raw.name ?? raw.confirmation?.name),
     notes: clean(raw.notes ?? raw.confirmation?.notes),
@@ -127,6 +127,7 @@ export function normalizeResult(raw = {}, context = {}) {
     budget_hit: context.budgetHit ?? null,
     confirmation,
     alternatives,
+    contradictions: Array.isArray(raw.contradictions) ? raw.contradictions : [],
     summary: summaryFor(clean(raw.summary), outcome, confirmation, context),
     confidence: typeof raw.confidence === 'number' ? Math.min(1, Math.max(0, raw.confidence)) : null,
     transcript: context.transcript ?? [],
@@ -233,6 +234,34 @@ function findQuote(transcript, value) {
 }
 
 /** Strip punctuation, case and Arabic diacritics; map Arabic-Indic digits to ASCII. */
+/**
+ * Times and dates in one shape, whatever the model heard: "8 pm", "20h00" and
+ * "20:00" all become "20:00"; "02/01/2027" becomes "2027-01-02".
+ */
+export function normalizeTime(value) {
+  if (value == null) return null;
+  const text = String(value).trim().toLowerCase();
+  const clock = /^(\d{1,2})[:h](\d{2})$/.exec(text);
+  if (clock) return `${String(Number(clock[1])).padStart(2, '0')}:${clock[2]}`;
+  const twelve = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/.exec(text);
+  if (twelve) {
+    const hour = Number(twelve[1]) % 12 + (twelve[3] === 'pm' ? 12 : 0);
+    return `${String(hour).padStart(2, '0')}:${twelve[2] ?? '00'}`;
+  }
+  const bare = /^(\d{1,2})$/.exec(text);
+  if (bare) return `${String(Number(bare[1])).padStart(2, '0')}:00`;
+  return String(value).trim();
+}
+
+export function normalizeDate(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text);
+  if (dmy) return `${dmy[3]}-${String(Number(dmy[2])).padStart(2, '0')}-${String(Number(dmy[1])).padStart(2, '0')}`;
+  return text;
+}
+
 const NUMBER_WORDS = {
   zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10',
   zero_: '0', un: '1', une: '1', deux: '2', trois: '3', quatre: '4', cinq: '5', six_: '6', sept: '7', huit: '8', neuf: '9', dix: '10',

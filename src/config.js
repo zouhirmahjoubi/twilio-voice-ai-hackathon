@@ -66,6 +66,9 @@ export const config = {
   enableAmd: bool(process.env.ENABLE_AMD, true),
   allowInboundOutbound: bool(process.env.ALLOW_INBOUND_OUTBOUND, false),
   callTimeoutSeconds: num(process.env.CALL_TIMEOUT_SECONDS, 300),
+  // Twilio answers a burst with error 64109 and drops the call; a queue makes it
+  // wait instead.
+  maxConcurrentCalls: num(process.env.MAX_CONCURRENT_CALLS, 4),
   ringTimeoutSeconds: num(process.env.RING_TIMEOUT_SECONDS, 25),
 
   dataDir: path.resolve(process.cwd(), str(process.env.DATA_DIR, 'data')),

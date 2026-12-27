@@ -123,8 +123,20 @@ function mergeExtraction(extracted, pending, requestDate = null) {
       .join(' ');
   }
 
+  // Two independent reads of the same call (the tool call during the call, the
+  // extraction after it) disagreeing is a signal worth returning, not averaging.
+  const contradictions = [];
+  for (const field of ['reference', 'date', 'time', 'party_size', 'name']) {
+    const fromTool = pending?.[field];
+    const fromExtraction = extracted.confirmation?.[field];
+    if (fromTool != null && fromExtraction != null && String(fromTool) !== String(fromExtraction)) {
+      contradictions.push({ field, values: [String(fromTool), String(fromExtraction)], source: ['tool_call', 'extraction'] });
+    }
+  }
+
   return {
     outcome: finalOutcome,
+    contradictions,
     confirmation,
     alternatives: Array.isArray(pending.alternatives) && pending.alternatives.length
       ? pending.alternatives
