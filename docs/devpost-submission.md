@@ -84,7 +84,7 @@ The interesting work is not the model call. It is everything that keeps a plausi
 
 **Making the result survive another language.** Arabic exposed four bugs English never did: a past-date guard reading a parameter that did not exist, an English summary on an Arabic call, a reference spoken as "أربعة أربعة سبعة واحد" instead of 4471, and a translated business name treated as a wrong number. Each is fixed, each has a test, and the golden-transcript suite now runs an Arabic call so it cannot come back.
 
-**Testing without a phone.** No number, no funded account. So the repo has a fake Conversation Relay that opens the same WebSocket and sends the same messages, a simulator that runs a whole call with a model playing the restaurant, thirteen golden transcripts, and 166 tests. The conversation loop is provable without a phone line.
+**Testing without a phone.** No number, no funded account. So the repo has a fake Conversation Relay that opens the same WebSocket and sends the same messages, a simulator that runs a whole call with a model playing the restaurant, twelve golden transcripts, and 166 tests. The conversation loop is provable without a phone line.
 
 ## Accomplishments
 

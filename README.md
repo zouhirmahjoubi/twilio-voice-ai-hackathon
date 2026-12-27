@@ -568,7 +568,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-166 tests, no network, no account, including 13 golden transcripts:
+166 tests, no network, no account, including 12 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -602,7 +602,7 @@ npm test
 - a call can be deleted, calls past the window are purged with their recordings, and the notice line appears in all three languages when asked
 - every log event is one JSON line with the call id, session id and relay error code
 - the status report counts today, takes the median response and shows the last five outcomes without a transcript
-- thirteen golden transcripts, one per outcome that matters, fail loudly if the result pipeline drifts
+- twelve golden transcripts, one per outcome that matters, fail loudly if the result pipeline drifts
 - a menu, a person and a voicemail are told apart in three languages, and a voicemail ends the call instead of leaving a booking
 - the MCP server introduces itself, lists its three tools, and places a dry-run call through the real API
 - a negotiation policy reaches the prompt, and the transcript is checked for what was actually asked
