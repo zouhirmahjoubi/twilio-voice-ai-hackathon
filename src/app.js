@@ -433,6 +433,29 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     return removed ? res.json({ removed: true }) : res.status(404).json({ error: 'not_found' });
   });
 
+  /** Call the same number again with the same request, as a new call. */
+  app.post('/api/calls/:id/retry', requireApiKey, async (req, res) => {
+    const previous = store.get(req.params.id);
+    if (!previous) return res.status(404).json({ error: 'not_found' });
+    if (!previous.request) return res.status(409).json({ error: 'no_request' });
+
+    const job = store.create({ request: previous.request, direction: 'outbound', retry_of: previous.id });
+    if (!callQueue.reserve(job.id)) {
+      queueWaiting.push(job.id);
+      store.update(job.id, { status: 'queued' });
+      return res.status(202).json({ call_id: job.id, status: 'queued', retry_of: previous.id });
+    }
+    try {
+      const call = await dialer.placeOutboundCall(job);
+      store.update(job.id, { status: 'dialing', twilio: { call_sid: call.sid } });
+      return res.status(202).json({ call_id: job.id, status: 'dialing', retry_of: previous.id });
+    } catch (err) {
+      callQueue.release(job.id);
+      store.update(job.id, { status: 'failed', error: err.message });
+      return res.status(502).json({ call_id: job.id, status: 'failed', error: err.message });
+    }
+  });
+
   app.post('/api/calls/:id/context', requireApiKey, (req, res) => {
     const session = liveSessions.get(req.params.id);
     if (!session) return res.status(409).json({ error: 'not_live', detail: 'That call is not in progress.' });

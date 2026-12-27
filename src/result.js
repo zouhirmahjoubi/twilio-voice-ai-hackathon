@@ -90,6 +90,7 @@ export function parseCallRequest(body = {}) {
       budget: parseBudget(body.budget),
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
       callback_secret: typeof body.callback_secret === 'string' ? body.callback_secret : null,
+      requester: body.requester?.url ? { url: String(body.requester.url) } : null,
       metadata: body.metadata ?? null,
     },
   };
@@ -128,6 +129,7 @@ export function normalizeResult(raw = {}, context = {}) {
     confirmation,
     alternatives,
     contradictions: Array.isArray(raw.contradictions) ? raw.contradictions : [],
+    retry: raw.retry ?? null,
     summary: summaryFor(clean(raw.summary), outcome, confirmation, context),
     confidence: typeof raw.confidence === 'number' ? Math.min(1, Math.max(0, raw.confidence)) : null,
     transcript: context.transcript ?? [],

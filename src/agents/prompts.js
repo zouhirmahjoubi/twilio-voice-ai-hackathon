@@ -82,7 +82,8 @@ Return exactly this shape:
   "alternatives": [{ "date": "YYYY-MM-DD"|null, "time": "HH:MM"|null, "note": string|null }],
   "summary": string,
   "confidence": number,
-  "notes": string|null
+  "notes": string|null,
+  "retry": { "after": "YYYY-MM-DDTHH:MM"|null, "because": string|null }
 }
 
 LANGUAGE
@@ -95,7 +96,8 @@ RULES
 - "declined" if they refused or had nothing available and no alternative was accepted.
 - Never invent a confirmation reference, a price or a time. Use null when the transcript does not contain it.
 - "summary" is one sentence in English, plain, no marketing words.
-- "confidence" is how sure you are about the outcome itself, from 0 to 1.`;
+- "confidence" is how sure you are about the outcome itself, from 0 to 1.
+- If the person said when to call back ("try after two", "he is in tomorrow morning"), put that moment in "retry.after" as a local date and time, and what they said in "retry.because". Otherwise null. Do not guess.`;
 }
 
 export function inboundSystemPrompt({ today, canDialOut, language }) {

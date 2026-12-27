@@ -52,6 +52,22 @@ export const PRESS_DIGITS_TOOL = {
   },
 };
 
+export const ASK_REQUESTER_TOOL = {
+  type: 'function',
+  function: {
+    name: 'ask_requester',
+    description:
+      'Ask the person who requested this call a quick question when you are about to agree to something they did not specify, such as a different time or a deposit. Use it before you commit, not after.',
+    parameters: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: 'The question, short and specific.' },
+      },
+      required: ['question'],
+    },
+  },
+};
+
 export const REQUEST_CALL_TOOL = {
   type: 'function',
   function: {

@@ -236,6 +236,18 @@ Other endpoints:
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
 
+### Asking the requester mid-call
+
+Give the request a `requester.url` and the agent gets an `ask_requester` tool it can use during the call, before it agrees to anything the request did not specify:
+
+```json
+{ "requester": { "url": "https://your-agent.example/answer" } }
+```
+
+The agent POSTs `{call_id, question}` with a five second timeout, and speaks the answer back. If the endpoint cannot be reached it says it will check with the requester rather than agreeing on its own. This is the fix for the classic voice-booking failure: an agent that agrees to a slot the person it works for cannot make.
+
+`POST /api/calls/:id/retry` dials the same number again with the same request, as a new call linked by `retry_of`.
+
 ### Concurrency
 
 `MAX_CONCURRENT_CALLS` (default 4) caps simultaneous calls. Past that, a request comes back `202` with `status: "queued"` and a queue position, and starts when a slot frees. Twilio answers a burst with error 64109 and drops the call; this turns that into a wait.
@@ -273,6 +285,7 @@ Not built yet: the finer events (`call.started`, `call.field_filled`).
 | `needs_human_check` | The fields whose confidence fell below 0.6, so an agent knows what to re-ask instead of trusting everything flat |
 | `contract` | The result checked against the request. An error here clears `success`: a booking for four when two were asked for cannot pass as success |
 | `budget_hit` | Which budget stopped the call, if one did |
+| `retry` | When the person said to call back, and what they said, so a dead end becomes a scheduled retry |
 | `contradictions` | Fields where the in-call tool call and the post-call extraction disagreed, with both values. Two independent reads disagreeing is a signal, not noise to average |
 | `latency` | Time to first token, p50 and p90, measured per turn |
 
@@ -311,7 +324,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-57 tests, no network, no account:
+59 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model

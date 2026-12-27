@@ -1,6 +1,7 @@
 import { outboundSystemPrompt, extractionPrompt, greetingFor } from './prompts.js';
 import { languageProfile } from '../languages.js';
-import { FINISH_CALL_TOOL, PRESS_DIGITS_TOOL } from './tools.js';
+import { FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, ASK_REQUESTER_TOOL } from './tools.js';
+import { askRequester } from '../requester.js';
 import { parseJsonLoose } from '../result.js';
 
 /**
@@ -21,7 +22,10 @@ export function createOutboundAgent({ job, llm, config, onFinished, logger = con
     llm,
     onFinished,
     systemPrompt: outboundSystemPrompt({ request, today, language }),
-    tools: [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL],
+    // The requester tool only appears when there is somewhere to ask.
+    tools: request.requester?.url
+      ? [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL, ASK_REQUESTER_TOOL]
+      : [FINISH_CALL_TOOL, PRESS_DIGITS_TOOL],
     greeting,
 
     async handleToolCall(name, args, { session }) {
@@ -32,6 +36,20 @@ export function createOutboundAgent({ job, llm, config, onFinished, logger = con
           session.record('system', `pressed ${digits}`, { dtmf: true });
         }
         return {};
+      }
+      if (name === 'ask_requester') {
+        const result = await askRequester({
+          url: request.requester?.url,
+          question: String(args.question ?? ''),
+          callId: job.id,
+          logger,
+        });
+        session.record('system', `asked the requester: ${args.question} -> ${result.answer ?? result.reason}`);
+        return {
+          say: result.ok
+            ? `Let me confirm. ${result.answer}.`
+            : 'Let me check that with the person I am calling for.',
+        };
       }
       if (name === 'finish_call') {
         return { finish: true };
