@@ -1,8 +1,9 @@
 import http from 'node:http';
 import { config } from './config.js';
 import { createApp } from './app.js';
+import { createLogger } from './log.js';
 
-const logger = console;
+const logger = createLogger({ json: /^(1|true|yes|on)$/i.test(String(process.env.LOG_FORMAT ?? '')) });
 
 if (config.llm.provider === 'mock') {
   logger.warn('[start] LLM_PROVIDER=mock: replies are scripted, not generated. Do not demo or record with this.');

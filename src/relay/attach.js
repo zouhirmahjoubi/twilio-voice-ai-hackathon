@@ -3,6 +3,7 @@ import { isValidSignature } from '../signature.js';
 import { TwilioSink } from './twilio-sink.js';
 import { CallSession } from './session.js';
 import { Recorder } from '../recording.js';
+import { callFields } from '../log.js';
 
 /**
  * WebSocket endpoint Conversation Relay connects to.
@@ -124,6 +125,8 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
 
       if (!session) return;
 
+      logger.relay?.(message.type, callFields({ callId: session.id, callSid: message.callSid, sessionId: message.sessionId }));
+
       switch (message.type) {
         case 'prompt': {
           // Turn detection sends start and interim transcripts with last=false,
@@ -144,6 +147,12 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
           session.onDtmf(message.digit);
           break;
         case 'error':
+          logger.relay?.('error', callFields({
+            callId: session.id,
+            callSid: message.callSid,
+            sessionId: message.sessionId,
+            code: message.code ?? null,
+          }));
           session.onError(message.description ?? 'unknown relay error');
           break;
         case 'info':

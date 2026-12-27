@@ -133,6 +133,9 @@ More detail, including why the loop is built this way and a sequence diagram of 
 
 ## Run it
 
+`LOG_FORMAT=json` switches the logs to one JSON line per event, keyed by `call_id`, `call_sid` and `session_id`, with the Conversation Relay error code when there is one. Debugging a phone call without a timeline is guesswork; this is the timeline.
+
+
 Requirements: Node 20.12 or newer. Nothing else.
 
 ```bash
@@ -427,7 +430,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-111 tests, no network, no account:
+114 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -459,6 +462,7 @@ npm test
 - an idempotency key makes one call, a duplicate inside the window is refused, the kill switch stops new calls, and a call past the daily cap is refused with the numbers
 - a price above the caller's ceiling ends the call with nothing agreed and the amount returned for a decision
 - a call can be deleted, calls past the window are purged with their recordings, and the notice line appears in all three languages when asked
+- every log event is one JSON line with the call id, session id and relay error code
 
 ### Running a call without a phone or a model
 
