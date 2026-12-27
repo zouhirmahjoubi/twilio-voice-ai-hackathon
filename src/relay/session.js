@@ -111,12 +111,17 @@ export class CallSession {
         onToken: (token) => {
           if (this.finished) return;
           if (timing.first_token_ms == null) timing.first_token_ms = Date.now() - timing.started_at;
+          // A name or address in another script is spoken in that language, even
+          // in an English call: a mis-heard name is the whole failure.
+          const lang = speechLangFor(token, this.job.request?.language ?? 'en');
           // Text-to-speech would read asterisks and hashes out loud.
           const clean = normalizeToken(token);
           if (!clean) return;
           spoke = true;
           clearTimeout(fillerTimer);
-          this.sink.send({ type: 'text', token: clean, last: false, interruptible: true });
+          const message = { type: 'text', token: clean, last: false, interruptible: true };
+          if (lang) message.lang = lang;
+          this.sink.send(message);
         },
       });
 
@@ -171,6 +176,19 @@ export class CallSession {
       this.record('agent', String(utteranceUntilInterrupt), { interrupted: true });
     }
     this.logger.log(`[call ${this.id}] caller interrupted`);
+  }
+
+  /**
+   * Put a note in front of the model without saying it out loud. The requester
+   * can steer a live call ("the shop closes at six, do not offer later") without
+   * interrupting the audio.
+   */
+  injectContext(note) {
+    const text = String(note ?? '').trim();
+    if (!text || this.finished) return false;
+    this.messages.push({ role: 'system', content: `Context from the requester, do not read it aloud: ${text}` });
+    this.record('system', `context injected: ${text}`);
+    return true;
   }
 
   /** Swap the transport under a live session, for a reconnect. */
@@ -358,6 +376,12 @@ export class CallSession {
  * Models occasionally keep going after their own line and write the other
  * person's reply too. Only the first paragraph is ours to say.
  */
+/** Which language a token should be spoken in, when it is not the session's. */
+export function speechLangFor(token, sessionLanguage) {
+  if (sessionLanguage === 'ar') return null;
+  return /[\u0600-\u06FF]/.test(String(token ?? '')) ? 'ar-XA' : null;
+}
+
 function cleanSpokenText(text) {
   return String(text)
     .split(/\n\s*\n/)[0]

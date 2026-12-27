@@ -227,6 +227,7 @@ Other endpoints:
 | --- | --- | --- |
 | `GET` | `/api/calls/:id` | Job status, request, result and transcript. `?wait=1` long-polls. |
 | `GET` | `/api/calls/:id/result` | Just the result. `409` while the call is still running. |
+| `POST` | `/api/calls/:id/context` | Put a note in front of the model on a live call without saying it out loud, for example "the shop closes at six, do not offer later". |
 | `GET` | `/api/calls` | Recent calls. |
 | `GET` | `/r/:id` | Human-readable page for one call. |
 | `GET` | `/live` | Calls in flight, and recent ones. |
@@ -305,7 +306,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-51 tests, no network, no account:
+54 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model

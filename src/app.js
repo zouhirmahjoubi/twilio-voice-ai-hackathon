@@ -15,7 +15,7 @@ import { createSuppressionList } from './suppression.js';
 import { createOutboundAgent, buildGreeting } from './agents/outbound.js';
 import { createInboundAgent } from './agents/inbound.js';
 import { inboundGreeting } from './agents/prompts.js';
-import { languageProfile } from './languages.js';
+import { languageProfile, LANGUAGES } from './languages.js';
 import { parseCallRequest, normalizeResult } from './result.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
@@ -91,6 +91,19 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     };
   }
 
+  /**
+   * Declare every language up front, each with its own voice, so a mid-call
+   * switch does not silently swap to a different-sounding voice.
+   */
+  function declaredLanguages() {
+    return Object.values(LANGUAGES).map((language) => ({
+      code: language.bcp47,
+      ttsProvider: language.ttsProvider,
+      voice: language.voice,
+      transcriptionProvider: language.transcriptionProvider,
+    }));
+  }
+
   /** Words the speech recogniser is likely to meet on this particular call. */
   function hintsFor(request) {
     const words = new Set(['reservation', 'booking', 'table']);
@@ -140,6 +153,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
         actionUrl: `${config.publicBaseUrl}/voice/relay-action?call_id=${encodeURIComponent(job.id)}`,
         customParameters: { call_id: job.id, mode: 'inbound' },
         voice: voiceFor(language),
+        languages: declaredLanguages(),
       }),
     );
   });
@@ -204,6 +218,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
         customParameters: { call_id: job.id, mode: 'outbound' },
         hints: hintsFor(job.request),
         voice: voiceFor(language),
+        languages: declaredLanguages(),
       }),
     );
   });
@@ -377,6 +392,15 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     return removed ? res.json({ removed: true }) : res.status(404).json({ error: 'not_found' });
   });
 
+  app.post('/api/calls/:id/context', requireApiKey, (req, res) => {
+    const session = liveSessions.get(req.params.id);
+    if (!session) return res.status(409).json({ error: 'not_live', detail: 'That call is not in progress.' });
+    const note = req.body?.note;
+    if (!note) return res.status(400).json({ error: 'invalid_request', details: ['`note` is required.'] });
+    session.injectContext(note);
+    return res.json({ injected: true, call_id: req.params.id });
+  });
+
   app.get('/api/calls', requireApiKey, (req, res) => {
     const limit = Math.min(Number(req.query.limit ?? 25) || 25, 100);
     const calls = store.list(limit).map((job) => ({
@@ -460,9 +484,12 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     res.status(500).json({ error: 'internal_error', detail: err.message });
   });
 
+  /** Live sessions by call id, so an API call can steer a call in progress. */
+  const liveSessions = new Map();
+
   function attach(httpServer) {
-    return attachRelayServer(httpServer, { config, store, createAgent, logger });
+    return attachRelayServer(httpServer, { config, store, createAgent, logger, liveSessions });
   }
 
-  return { app, store, llm, dialer, runtime, attach, waitForResult, createAgent, onFinished, suppression };
+  return { app, store, llm, dialer, runtime, attach, waitForResult, createAgent, onFinished, suppression, liveSessions };
 }

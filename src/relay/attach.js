@@ -10,7 +10,7 @@ import { Recorder } from '../recording.js';
  * Twilio signs the handshake with X-Twilio-Signature, so an unsigned or
  * mismatched connection is refused before any audio is exchanged.
  */
-export function attachRelayServer(server, { config, store, createAgent, logger = console }) {
+export function attachRelayServer(server, { config, store, createAgent, logger = console, liveSessions = null }) {
   const wss = new WebSocketServer({ noServer: true });
   const sessions = new Map();
 
@@ -117,6 +117,7 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
           logger,
         });
         sessions.set(message.callSid, session);
+        liveSessions?.set(job.id, session);
         await session.start();
         return;
       }
@@ -162,6 +163,7 @@ export function attachRelayServer(server, { config, store, createAgent, logger =
       clearTimeout(setupTimer);
       if (session) {
         sessions.delete(session.job.twilio?.call_sid);
+        liveSessions?.delete(session.id);
         await session.onTransportClosed('socket_closed');
       }
     });

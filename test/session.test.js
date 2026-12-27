@@ -167,3 +167,26 @@ test('a field the business never said is flagged for a human check', async () =>
   assert.equal(result.evidence.date.confidence, 0.8);
   assert.deepEqual(result.needs_human_check, []);
 });
+
+test('a note can be injected into a live call without saying it out loud', async () => {
+  const store = createStore({ dataDir: null });
+  const job = buildJob(store);
+  const llm = createMockLLM();
+  const sink = new MemorySink();
+  const agent = createOutboundAgent({ job, llm, config, onFinished: async () => {}, logger: quiet });
+  const session = new CallSession({ job, agent, llm, sink, config, store, onFinished: agent.onFinished, logger: quiet });
+
+  await session.start();
+  const before = sink.messages.length;
+  assert.equal(session.injectContext('the shop closes at six, do not offer later'), true);
+  assert.equal(sink.messages.length, before, 'nothing is spoken');
+  assert.ok(session.messages.some((m) => m.role === 'system' && m.content.includes('shop closes at six')));
+  assert.ok(session.transcript.some((t) => t.text.includes('context injected')));
+});
+
+test('an Arabic word inside an English reply is spoken in Arabic', async () => {
+  const { speechLangFor } = await import('../src/relay/session.js');
+  assert.equal(speechLangFor('Zouhir زهير', 'en'), 'ar-XA');
+  assert.equal(speechLangFor('Zouhir', 'en'), null);
+  assert.equal(speechLangFor('زهير', 'ar'), null);
+});

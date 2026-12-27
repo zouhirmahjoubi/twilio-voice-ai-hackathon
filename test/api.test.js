@@ -309,3 +309,26 @@ test('the TwiML names a backup provider so a TTS failure does not end the call',
     await ctx.close();
   }
 });
+
+test('every language is declared up front with its own voice', async () => {
+  const ctx = await boot();
+  try {
+    const created = await fetch(`http://127.0.0.1:${ctx.port}/api/calls?dry_run=1`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(booking),
+    }).then((r) => r.json());
+
+    const xml = await fetch(`http://127.0.0.1:${ctx.port}/voice/outbound?call_id=${created.call_id}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'CallSid=CAtest&AnsweredBy=human',
+    }).then((r) => r.text());
+
+    assert.match(xml, /<Language code="en-US"/);
+    assert.match(xml, /<Language code="fr-FR"/);
+    assert.match(xml, /<Language code="ar-XA"[^>]*voice="ar-XA-Chirp3-HD-Aoede"/);
+  } finally {
+    await ctx.close();
+  }
+});

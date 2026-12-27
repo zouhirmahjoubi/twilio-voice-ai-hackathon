@@ -28,6 +28,7 @@ export function conversationRelayTwiml({
   voice = {},
   hints = '',
   failover = null,
+  languages = [],
 }) {
   const attrs = [
     `url="${escapeXml(wsUrl)}"`,
@@ -70,6 +71,13 @@ export function conversationRelayTwiml({
   ].filter(Boolean);
 
   const params = parameters(customParameters);
+  const languageElements = languages
+    .map(
+      (entry) =>
+        `    <Language code="${escapeXml(entry.code)}"${entry.ttsProvider ? ` ttsProvider="${escapeXml(entry.ttsProvider)}"` : ''}${entry.voice ? ` voice="${escapeXml(entry.voice)}"` : ''}${entry.transcriptionProvider ? ` transcriptionProvider="${escapeXml(entry.transcriptionProvider)}"` : ''} />`,
+    )
+    .join('\n');
+
   const backupSpec = failover ?? voice.failover ?? null;
   const backup = backupSpec
     ? `    <Failover>
@@ -91,7 +99,7 @@ export function conversationRelayTwiml({
   <Connect action="${escapeXml(actionUrl)}">
     <ConversationRelay ${attrs.join(' ')}>
 ${params}
-${backup}    </ConversationRelay>
+${languageElements ? `${languageElements}\n` : ''}${backup}    </ConversationRelay>
   </Connect>
 </Response>`;
 }
