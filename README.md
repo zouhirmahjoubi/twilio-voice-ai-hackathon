@@ -240,6 +240,8 @@ Other endpoints:
 | `GET` | `/api/chains/:id` | Chain status, one row per target, and the winning result. |
 | `GET` | `/api/chains/:id/table.csv` | The chain as a spreadsheet: one row per number called. |
 | `GET` | `/api/table.csv` | Every recent call as one CSV row: target, outcome, fields, minutes, cost, recording. |
+| `POST` | `/api/kill-switch` | `{enabled: false}` stops every new call; `true` allows them again. |
+| `GET` | `/api/usage` | Calls, minutes and estimated dollars today, against `DAILY_SPEND_CAP_USD`. |
 | `GET` | `/healthz` | Runtime: Twilio configured or not, model, public URL. |
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
@@ -321,6 +323,16 @@ The answer carries four things that otherwise drift apart: `opening` (what it sa
 
 `must_ask` takes up to eight questions. They go into the prompt as a section the agent has to work through in conversation, not as a checklist it reads out.
 
+### Three things that stop a bill, a double call, or a loop
+
+Checked in this order, before anything is dialled, each with a plain reason:
+
+1. **Kill switch.** `POST /api/kill-switch {"enabled": false}` and no new call is placed; `CALLS_ENABLED=false` does the same at startup. Calls already in flight are not cut off, because cutting a live call to a stranger mid-sentence is its own harm.
+2. **Spend cap.** `DAILY_SPEND_CAP_USD` (default 0, no cap) is checked against today's estimated spend. Past it, a request gets `402 spend_cap_reached` with the numbers. `force: true` overrides it deliberately. `GET /api/usage` shows calls, minutes, estimated dollars and what is left.
+3. **Duplicates.** The same number and the same objective inside `DUPLICATE_WINDOW_MINUTES` (default 10) is refused with `409 duplicate_call` and the earlier call id. Agent retries are normal; ringing a business twice in four minutes is the most visible bug this product can have. `allow_duplicate: true` says you mean it.
+
+`Idempotency-Key` on `POST /api/calls` is the other half: the same key twice returns the first call with `idempotent_replay: true` instead of dialling again. The estimates come from the calls this process still remembers, which is honest for a demo service and not a substitute for Twilio's own usage API.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -393,7 +405,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-94 tests, no network, no account:
+101 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -422,6 +434,7 @@ npm test
 - an invented reference is removed, a spoken one is kept, and a confirmed booking without a supported time is downgraded
 - an auto call asks for multi-language recognition, answers in the language it hears, and does not switch twice for the same language
 - every result carries a badge: duration, estimated cost, p50 first-token time
+- an idempotency key makes one call, a duplicate inside the window is refused, the kill switch stops new calls, and a call past the daily cap is refused with the numbers
 
 ### Running a call without a phone or a model
 

@@ -75,6 +75,13 @@ export const config = {
   // How long the agent will sit on hold before giving up and reporting back.
   holdMaxSeconds: num(process.env.HOLD_MAX_SECONDS, 120),
   ringTimeoutSeconds: num(process.env.RING_TIMEOUT_SECONDS, 25),
+  // One flag stops every new call. The kill switch flips it at runtime too.
+  callsEnabled: bool(process.env.CALLS_ENABLED, true),
+  // An estimated daily ceiling on minutes and dollars. 0 means no cap.
+  dailySpendCapUsd: num(process.env.DAILY_SPEND_CAP_USD, 0),
+  // The same objective at the same number inside this window is refused as a
+  // duplicate. 0 turns the check off.
+  duplicateWindowMinutes: num(process.env.DUPLICATE_WINDOW_MINUTES, 10),
 
   dataDir: path.resolve(process.cwd(), str(process.env.DATA_DIR, 'data')),
   // RECORD_CALLS=1 keeps every call's frames and model replies, so it can be

@@ -21,6 +21,7 @@ import { parseCallRequest, normalizeResult } from './result.js';
 import { compilePlan } from './plan.js';
 import { normalizeTargets, createChain, nextStep, rowForJob, CHAIN_MAX_TARGETS } from './chain.js';
 import { callsToCsv, chainToCsv } from './table.js';
+import { usageToday, spendCheck, findDuplicate } from './guard.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
 /**
@@ -35,6 +36,10 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   const callQueue = createCallQueue({ maxConcurrent: config.maxConcurrentCalls, logger });
   const queueWaiting = [];
   const chains = new Map();
+  // The kill switch and the spend meter live here, not in a database: this is a
+  // demo service, and a flag that survives a restart is what env vars are for.
+  let callsEnabled = config.callsEnabled !== false;
+  const idempotency = new Map();
 
   /**
    * Put one job on the line: reserve a slot, dial, and say honestly what
@@ -434,6 +439,48 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       return res.status(400).json({ error: 'invalid_request', details: parsed.errors });
     }
 
+    if (!callsEnabled) {
+      return res.status(503).json({
+        error: 'calls_disabled',
+        detail: 'The kill switch is on: no new calls are placed. POST /api/kill-switch {enabled: true} to allow them again.',
+      });
+    }
+
+    const usage = usageToday(store.list(300));
+    const spend = spendCheck(usage, config.dailySpendCapUsd);
+    if (!spend.allowed && req.body.force !== true) {
+      return res.status(402).json({ error: 'spend_cap_reached', detail: spend.reason, usage: spend.usage, cap_usd: spend.cap_usd });
+    }
+
+    const idempotencyKey = String(req.get('idempotency-key') ?? req.body.idempotency_key ?? '').trim();
+    if (idempotencyKey) {
+      const seen = idempotency.get(idempotencyKey);
+      const existing = seen ? store.get(seen) : null;
+      if (existing) {
+        return res.status(200).json({
+          call_id: existing.id,
+          status: existing.status,
+          idempotent_replay: true,
+          detail: 'This Idempotency-Key was already used; here is that call.',
+          result_url: `${config.publicBaseUrl}/api/calls/${existing.id}`,
+          result: existing.result ?? null,
+        });
+      }
+    }
+
+    const duplicate = findDuplicate(store.list(300), {
+      to: parsed.request.to,
+      objective: parsed.request.objective,
+      windowMinutes: config.duplicateWindowMinutes,
+    });
+    if (duplicate && req.body.force !== true && req.body.allow_duplicate !== true) {
+      return res.status(409).json({
+        error: 'duplicate_call',
+        detail: `This number was called with the same objective ${duplicate.minutes_ago} minutes ago (${duplicate.call_id}). Pass allow_duplicate: true if you mean it.`,
+        existing: duplicate,
+      });
+    }
+
     const suppressed = suppression.has(parsed.request.to);
     if (suppressed && req.body.force !== true) {
       return res.status(403).json({
@@ -460,6 +507,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     }
 
     const job = store.create({ request: parsed.request, direction: 'outbound' });
+    if (idempotencyKey) idempotency.set(idempotencyKey, job.id);
     const wantsWait = req.query.wait === '1' || req.body.wait === true;
     const waitSeconds = Math.min(Number(req.query.timeout ?? req.body.timeout ?? 120) || 120, 180);
     const dryRun = req.query.dry_run === '1' || req.body.dry_run === true;
@@ -616,6 +664,29 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       request: parsed.request,
       plan,
       note: 'No call was placed and nothing was spent. POST /api/calls with the same body to dial it.',
+    });
+  });
+
+  /** One flag, and no new call is placed. The fastest way to stop a loop. */
+  app.post('/api/kill-switch', requireApiKey, (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') {
+      return res.status(400).json({ error: 'invalid_request', details: ['`enabled` must be true or false.'] });
+    }
+    callsEnabled = req.body.enabled;
+    logger.warn(`[guard] calls ${callsEnabled ? 'enabled' : 'DISABLED'} by the kill switch`);
+    res.json({ calls_enabled: callsEnabled });
+  });
+
+  /** Minutes and dollars spent today, against the cap. */
+  app.get('/api/usage', requireApiKey, (_req, res) => {
+    const usage = usageToday(store.list(300));
+    res.json({
+      ...usage,
+      calls_enabled: callsEnabled,
+      cap_usd: config.dailySpendCapUsd || null,
+      remaining_usd:
+        config.dailySpendCapUsd > 0 ? Math.max(0, Math.round((config.dailySpendCapUsd - usage.estimated_usd) * 10000) / 10000) : null,
+      note: 'Estimates from published list prices, for the calls this process still remembers.',
     });
   });
 
