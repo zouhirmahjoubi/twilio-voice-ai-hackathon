@@ -84,7 +84,7 @@ Ask for a language in the request:
 | | Arabic | French |
 | --- | --- | --- |
 | Voices in Twilio's voice table | Google `ar-XA` (Modern Standard, Chirp3-HD and Standard) and Amazon Polly `ar-AE` (Gulf) | Google, Polly and ElevenLabs `fr-FR` voices |
-| Moroccan Darija voice | **None. Not from Twilio, Google, Amazon or ElevenLabs.** | n/a |
+| Moroccan Darija voice | **None listed.** Twilio's table has Modern Standard and Gulf only; no Darija voice appears for Google, Polly or ElevenLabs either. | n/a |
 
 So the honest statement, and the one the page and this README make:
 
