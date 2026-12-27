@@ -9,12 +9,13 @@ import { createDialer } from './dialer.js';
 import { conversationRelayTwiml, hangupTwiml } from './twiml.js';
 import { attachRelayServer } from './relay/attach.js';
 import { Recorder } from './recording.js';
+import { deliverCallback } from './webhook.js';
 import { createOutboundAgent, buildGreeting } from './agents/outbound.js';
 import { createInboundAgent } from './agents/inbound.js';
 import { inboundGreeting } from './agents/prompts.js';
 import { languageProfile } from './languages.js';
 import { parseCallRequest, normalizeResult } from './result.js';
-import { indexPage, resultPage, notFoundPage } from './views/pages.js';
+import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
 /**
  * Everything the server does, built from injectable parts so tests can run it
@@ -57,16 +58,14 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     notifyFinished(job.id);
     const callbackUrl = job.request?.callback_url;
     if (!callbackUrl) return;
-    try {
-      await fetch(callbackUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(result),
-        signal: AbortSignal.timeout(10000),
-      });
-    } catch (err) {
-      logger.warn(`[call ${job.id}] callback to ${callbackUrl} failed: ${err.message}`);
-    }
+    const delivery = await deliverCallback({
+      url: callbackUrl,
+      secret: job.request?.callback_secret ?? config.callbackSecret ?? null,
+      result,
+      jobId: job.id,
+      logger,
+    });
+    store.update(job.id, { callback: delivery });
   }
 
   async function createAgent(job) {
@@ -390,6 +389,17 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
 
   app.get('/', (_req, res) => {
     res.type('html').send(indexPage({ runtime, calls: store.list(25), baseUrl: config.publicBaseUrl }));
+  });
+
+  app.get('/live', (_req, res) => {
+    const active = store.list(50).filter((job) => ['queued', 'dialing', 'in_progress'].includes(job.status));
+    res.type('html').send(liveIndexPage({ calls: active.length ? active : store.list(10) }));
+  });
+
+  app.get('/live/:id', (req, res) => {
+    const job = store.get(req.params.id);
+    if (!job) return res.status(404).type('html').send(notFoundPage('Call'));
+    return res.type('html').send(livePage({ job }));
   });
 
   app.get('/r/:id', (req, res) => {

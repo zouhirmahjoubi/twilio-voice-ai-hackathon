@@ -229,9 +229,23 @@ Other endpoints:
 | `GET` | `/api/calls/:id/result` | Just the result. `409` while the call is still running. |
 | `GET` | `/api/calls` | Recent calls. |
 | `GET` | `/r/:id` | Human-readable page for one call. |
+| `GET` | `/live` | Calls in flight, and recent ones. |
+| `GET` | `/live/:id` | One call as it happens: turns, fields collected, elapsed time, running cost. |
 | `GET` | `/healthz` | Runtime: Twilio configured or not, model, public URL. |
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
+
+### Webhooks
+
+Give a request a `callback_url` and it gets one POST when the call ends, instead of polling:
+
+```json
+{ "event": "call.completed", "call_id": "call_…", "occurred_at": "…", "result": { … } }
+```
+
+The body is signed with HMAC-SHA256 in `x-callrelay-signature` (`sha256=…`), using `callback_secret` from the request or `CALLBACK_SECRET` from the environment. The event is `call.completed` when `success` is true and `call.failed` otherwise, and it sits in `x-callrelay-event`. Network errors and 5xx are retried three times with backoff; a 4xx is not retried. The delivery outcome is stored on the call.
+
+Not built yet: the finer events (`call.started`, `call.field_filled`).
 
 ### The result object
 
@@ -245,6 +259,10 @@ Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
 | `confidence` | The extractor's own confidence in the outcome |
 | `transcript` | `{role: "agent"|"person", text, at}` in the order things were said |
 | `cost` | Duration and an estimate from published list prices |
+| `evidence` | For every extracted field: the sentence it came from, which turn, and whether the business or the agent said it |
+| `contract` | The result checked against the request. An error here clears `success`: a booking for four when two were asked for cannot pass as success |
+| `budget_hit` | Which budget stopped the call, if one did |
+| `latency` | Time to first token, p50 and p90, measured per turn |
 
 A `confirmed` booking with no time and no reference is downgraded to `incomplete` before it reaches you. A model that says "success" about a refusal cannot turn it into a booking.
 
@@ -281,7 +299,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-36 tests, no network, no account:
+41 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model

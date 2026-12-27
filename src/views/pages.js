@@ -404,3 +404,102 @@ if (new URLSearchParams(location.search).get('autostart') === '1') {
 </script>`,
   );
 }
+
+export function liveIndexPage({ calls }) {
+  const rows = calls.length
+    ? calls
+        .map(
+          (job) => `<tr>
+  <td><a href="/live/${escape(job.id)}">${escape(job.id)}</a></td>
+  <td>${statusPill(job.status)}</td>
+  <td>${escape(job.request?.to ?? job.twilio?.from ?? '')}</td>
+  <td>${escape((job.transcript ?? []).length)} turns</td>
+  <td class="muted">${escape((job.created_at ?? '').slice(11, 19))}</td>
+</tr>`,
+        )
+        .join('')
+    : '<tr><td colspan="5" class="muted">No calls yet.</td></tr>';
+
+  return layout(
+    'Live calls',
+    `<p><a href="/">&larr; Call Relay</a></p>
+<h1>Live calls</h1>
+<p class="lede">A phone call is invisible. This page makes it visible: turns as they happen, the fields collected so far, elapsed time and the running cost.</p>
+<div class="panel"><table>
+  <thead><tr><th>Call</th><th>Status</th><th>Number</th><th>Speech</th><th>Started</th></tr></thead>
+  <tbody>${rows}</tbody>
+</table></div>`,
+  );
+}
+
+export function livePage({ job }) {
+  return layout(
+    `Live ${job.id}`,
+    `<p><a href="/live">&larr; live calls</a></p>
+<h1>${escape(job.id)} <span id="pill" class="pill wait">watching</span></h1>
+<p class="lede">Refreshes every second. This is the same data the API returns, streamed to a page so a call can be watched while it happens.</p>
+
+<div class="panel">
+  <dl class="grid">
+    <dt>Status</dt><dd id="status">${escape(job.status)}</dd>
+    <dt>Elapsed</dt><dd id="elapsed">0s</dd>
+    <dt>Estimated cost</dt><dd id="cost">$0.00</dd>
+    <dt>Outcome</dt><dd id="outcome">pending</dd>
+  </dl>
+</div>
+
+<h2>Turns</h2>
+<div class="panel" id="turns"><p class="muted">Nothing said yet.</p></div>
+
+<h2>Fields so far</h2>
+<div class="panel"><dl class="grid" id="fields"><dt>Reference</dt><dd id="f-reference">-</dd><dt>Date</dt><dd id="f-date">-</dd><dt>Time</dt><dd id="f-time">-</dd><dt>Party size</dt><dd id="f-party">-</dd><dt>Name</dt><dd id="f-name">-</dd></dl></div>
+
+<script>
+const callId = ${JSON.stringify(job.id)};
+const startedAt = ${JSON.stringify(job.created_at)};
+const turns = document.getElementById('turns');
+let rendered = 0;
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+async function tick() {
+  try {
+    const res = await fetch('/api/calls/' + encodeURIComponent(callId));
+    if (!res.ok) return;
+    const data = await res.json();
+
+    document.getElementById('status').textContent = data.status;
+    document.getElementById('elapsed').textContent = Math.round((Date.now() - new Date(startedAt)) / 1000) + 's';
+
+    const transcript = data.transcript ?? [];
+    if (transcript.length !== rendered) {
+      turns.innerHTML = transcript
+        .map((t) => '<div class="turn"><span class="who ' + (t.role === 'agent' ? 'agent' : 'person') + '">' + esc(t.role) + '</span> <div dir="auto">' + esc(t.text) + '</div></div>')
+        .join('');
+      rendered = transcript.length;
+    }
+
+    const confirmation = data.result?.confirmation ?? {};
+    for (const [key, id] of [['reference', 'f-reference'], ['date', 'f-date'], ['time', 'f-time'], ['party_size', 'f-party'], ['name', 'f-name']]) {
+      document.getElementById(id).textContent = confirmation[key] ?? '-';
+    }
+    document.getElementById('cost').textContent = '$' + (data.result?.cost?.total_usd ?? 0).toFixed(4);
+    document.getElementById('outcome').textContent = data.result?.outcome ?? 'pending';
+
+    if (data.result) {
+      document.getElementById('pill').className = 'pill ' + (data.result.success ? 'ok' : 'bad');
+      document.getElementById('pill').textContent = data.result.success ? 'success' : data.result.outcome;
+      return;
+    }
+  } catch (err) {
+    // keep polling; a blip is not a reason to stop watching a call
+  }
+  setTimeout(tick, 1000);
+}
+
+tick();
+</script>`,
+  );
+}

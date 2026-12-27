@@ -122,3 +122,20 @@ test('a budget is parsed and never negative', () => {
   assert.equal(parsed.request.budget.max_attempts, 2);
   assert.equal(parsed.request.budget.max_dtmf_presses, null);
 });
+
+test('every extracted field points at the sentence it came from', () => {
+  const transcript = [
+    { role: 'agent', text: 'Could I book a table for two at eight pm under Zouhir?' },
+    { role: 'person', text: 'Two at eight works. And the name?' },
+    { role: 'person', text: 'Table for two, your reference is R 4471.' },
+  ];
+  const result = normalizeResult(
+    { outcome: 'confirmed', reference: 'R 4471', time: '20:00', party_size: 2, name: 'Zouhir' },
+    { callId: 'call_ev', seconds: 30, transcript },
+  );
+  assert.equal(result.evidence.reference.turn_index, 2);
+  assert.equal(result.evidence.reference.speaker, 'person');
+  assert.match(result.evidence.reference.quote, /R 4471/);
+  // The agent said the name, the person never did: still evidence, weaker.
+  assert.equal(result.evidence.name.speaker, 'agent');
+});

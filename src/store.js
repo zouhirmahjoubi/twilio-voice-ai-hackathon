@@ -13,7 +13,15 @@ export function createStore({ dataDir, limit = 300 } = {}) {
   if (file && fs.existsSync(file)) {
     try {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-      for (const job of saved.jobs ?? []) jobs.set(job.id, job);
+      for (const job of saved.jobs ?? []) {
+        // A call that was in flight when the process stopped is not in flight
+        // now. Saying so is better than a live page that shows it forever.
+        if (['queued', 'dialing', 'in_progress'].includes(job.status)) {
+          job.status = 'interrupted';
+          job.updated_at = new Date().toISOString();
+        }
+        jobs.set(job.id, job);
+      }
     } catch (err) {
       console.warn('[store] could not read saved calls:', err.message);
     }

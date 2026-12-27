@@ -84,6 +84,7 @@ export function parseCallRequest(body = {}) {
       language: resolveLanguage(languageCode)?.code ?? 'en',
       budget: parseBudget(body.budget),
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
+      callback_secret: typeof body.callback_secret === 'string' ? body.callback_secret : null,
       metadata: body.metadata ?? null,
     },
   };
@@ -138,6 +139,7 @@ export function normalizeResult(raw = {}, context = {}) {
   const contract = validateResultAgainstRequest(base, context.request ?? null);
   base.contract = contract;
   if (!contract.ok) base.success = false;
+  base.evidence = attachEvidence(base, context.transcript ?? []);
   return base;
 }
 
@@ -177,6 +179,52 @@ function arabicSummary(outcome, confirmation) {
     default:
       return 'انتهت المكالمة دون تأكيد الحجز.';
   }
+}
+
+/**
+ * Every extracted field points at the sentence it came from. An agent that gets
+ * "4471" without the line that said it cannot tell a real answer from a
+ * hallucination; one glance at the quote settles it.
+ */
+export function attachEvidence(result, transcript) {
+  const evidence = {};
+  for (const field of ['reference', 'date', 'time', 'party_size', 'name']) {
+    const value = result.confirmation?.[field];
+    if (value == null || value === '') continue;
+    evidence[field] = findQuote(transcript, value);
+  }
+  return evidence;
+}
+
+function findQuote(transcript, value) {
+  const needle = comparable(value);
+  if (!needle) return { value, quote: null, turn_index: null, speaker: null };
+  for (let index = 0; index < transcript.length; index += 1) {
+    const turn = transcript[index];
+    if (turn.role !== 'person' || turn.dtmf) continue;
+    if (comparable(turn.text).includes(needle)) {
+      return { value, quote: turn.text, turn_index: index, speaker: 'person' };
+    }
+  }
+  // A value the agent itself said back is still evidence, just weaker.
+  for (let index = 0; index < transcript.length; index += 1) {
+    const turn = transcript[index];
+    if (turn.role === 'person' || turn.dtmf) continue;
+    if (comparable(turn.text).includes(needle)) {
+      return { value, quote: turn.text, turn_index: index, speaker: 'agent' };
+    }
+  }
+  return { value, quote: null, turn_index: null, speaker: null };
+}
+
+/** Strip punctuation, case and Arabic diacritics; map Arabic-Indic digits to ASCII. */
+function comparable(text) {
+  return String(text ?? '')
+    .toLowerCase()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u064B-\u0652]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 function parseBudget(budget = {}) {

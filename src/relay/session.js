@@ -41,6 +41,7 @@ export class CallSession {
     // still answering must not get two overlapping replies, and the transcript
     // must stay in the order things were said.
     this.turnChain = Promise.resolve();
+    this.timings = [];
 
     // When TwiML already spoke the welcome greeting, Conversation Relay has
     // played it before this WebSocket exists. Put it in the history so the
@@ -93,6 +94,7 @@ export class CallSession {
     const controller = new AbortController();
     this.activeController = controller;
     let spoke = false;
+    const timing = { turn: this.turnCount, started_at: Date.now(), first_token_ms: null, finished_ms: null };
 
     // Conversation Relay has no "thinking" sound. If the model is slow, say
     // something short so the caller does not think the line dropped.
@@ -107,6 +109,7 @@ export class CallSession {
         signal: controller.signal,
         onToken: (token) => {
           if (this.finished) return;
+          if (timing.first_token_ms == null) timing.first_token_ms = Date.now() - timing.started_at;
           // Text-to-speech would read asterisks and hashes out loud.
           const clean = normalizeToken(token);
           if (!clean) return;
@@ -117,6 +120,8 @@ export class CallSession {
       });
 
       clearTimeout(fillerTimer);
+      timing.finished_ms = Date.now() - timing.started_at;
+      this.timings.push(timing);
       if (this.finished) return;
       if (spoke) this.sink.send({ type: 'text', token: '', last: true });
       if (reply.text) {
@@ -289,6 +294,7 @@ export class CallSession {
       extractionSource: raw.extractionSource ?? 'transcript_extraction',
       request: this.job.request ?? null,
       budgetHit: this.budgetHit ?? null,
+      latency: summarizeLatency(this.timings),
       relayError: this.lastRelayError ?? null,
     });
 
@@ -317,6 +323,14 @@ function cleanSpokenText(text) {
     .replace(/[*_`#]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** p50 and p90 of time to first token, which is what a caller actually feels. */
+export function summarizeLatency(timings = []) {
+  const values = timings.map((t) => t.first_token_ms).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (values.length === 0) return { turns: 0, first_token_p50_ms: null, first_token_p90_ms: null };
+  const at = (q) => values[Math.min(values.length - 1, Math.floor(q * values.length))];
+  return { turns: values.length, first_token_p50_ms: at(0.5), first_token_p90_ms: at(0.9) };
 }
 
 function usageDelta(start = {}, end = {}) {
