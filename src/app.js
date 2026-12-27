@@ -10,6 +10,8 @@ import { conversationRelayTwiml, hangupTwiml } from './twiml.js';
 import { attachRelayServer } from './relay/attach.js';
 import { Recorder } from './recording.js';
 import { deliverCallback } from './webhook.js';
+import { checkCallWindow } from './hours.js';
+import { createSuppressionList } from './suppression.js';
 import { createOutboundAgent, buildGreeting } from './agents/outbound.js';
 import { createInboundAgent } from './agents/inbound.js';
 import { inboundGreeting } from './agents/prompts.js';
@@ -25,6 +27,7 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   const store = providedStore ?? createStore({ dataDir: config.dataDir });
   const llm = providedLLM ?? createLLM(config.llm);
   const dialer = createDialer({ config, logger });
+  const suppression = createSuppressionList({ dataDir: config.dataDir });
   const runtime = describeRuntime();
 
   // ---- finished-call fan-out: long polls and callbacks ----
@@ -278,6 +281,31 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       return res.status(400).json({ error: 'invalid_request', details: parsed.errors });
     }
 
+    const suppressed = suppression.has(parsed.request.to);
+    if (suppressed && req.body.force !== true) {
+      return res.status(403).json({
+        error: 'suppressed',
+        detail: `This number is on the do-not-call list (${suppressed.reason}, added ${suppressed.added_at}).`,
+      });
+    }
+
+    const timeZone = parsed.request.business?.timezone ?? config.defaultCallTimezone;
+    if (timeZone) {
+      const window = checkCallWindow({
+        timeZone,
+        earliest: config.callWindowStart,
+        latest: config.callWindowEnd,
+      });
+      if (!window.allowed && req.body.force !== true) {
+        return res.status(409).json({
+          error: 'outside_calling_hours',
+          detail: window.reason,
+          next_opening: window.next_opening,
+          local_time: window.local,
+        });
+      }
+    }
+
     const job = store.create({ request: parsed.request, direction: 'outbound' });
     const wantsWait = req.query.wait === '1' || req.body.wait === true;
     const waitSeconds = Math.min(Number(req.query.timeout ?? req.body.timeout ?? 120) || 120, 180);
@@ -332,6 +360,20 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       });
     }
     return res.status(200).json(finished.result);
+  });
+
+  app.get('/api/suppression', requireApiKey, (_req, res) => {
+    res.json({ count: suppression.list().length, entries: suppression.list() });
+  });
+
+  app.post('/api/suppression', requireApiKey, (req, res) => {
+    if (!req.body?.number) return res.status(400).json({ error: 'invalid_request', details: ['`number` is required.'] });
+    return res.status(201).json(suppression.add(req.body.number, req.body.reason));
+  });
+
+  app.delete('/api/suppression/:number', requireApiKey, (req, res) => {
+    const removed = suppression.remove(req.params.number);
+    return removed ? res.json({ removed: true }) : res.status(404).json({ error: 'not_found' });
   });
 
   app.get('/api/calls', requireApiKey, (req, res) => {
@@ -421,5 +463,5 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     return attachRelayServer(httpServer, { config, store, createAgent, logger });
   }
 
-  return { app, store, llm, dialer, runtime, attach, waitForResult, createAgent, onFinished };
+  return { app, store, llm, dialer, runtime, attach, waitForResult, createAgent, onFinished, suppression };
 }

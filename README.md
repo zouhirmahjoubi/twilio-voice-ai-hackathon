@@ -235,6 +235,11 @@ Other endpoints:
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
 
+### Two guards before any dial
+
+- **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
+- **Calling hours.** Give `business.timezone` (IANA, for example `Africa/Casablanca`) or set `DEFAULT_CALL_TIMEZONE`, and calls outside `CALL_WINDOW_START` to `CALL_WINDOW_END` (default 08:00 to 21:00) are refused with `409 outside_calling_hours` and the next opening. With no timezone known the guard stays out of the way rather than guessing, because guessing wrong means calling a stranger at night. There is no area-code lookup.
+
 ### Webhooks
 
 Give a request a `callback_url` and it gets one POST when the call ends, instead of polling:
@@ -299,7 +304,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-41 tests, no network, no account:
+44 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model

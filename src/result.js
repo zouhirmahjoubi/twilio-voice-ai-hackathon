@@ -13,6 +13,10 @@ export const OUTCOMES = [
   'failed',
   'incomplete',
   'partial',
+  // The wider taxonomy: "failed" tells an agent nothing it can act on.
+  'reached_human',
+  'ivr_dead_end',
+  'hung_up',
 ];
 
 const E164 = /^\+[1-9]\d{6,14}$/;
@@ -66,6 +70,7 @@ export function parseCallRequest(body = {}) {
       objective,
       business: {
         name: String(body.business?.name ?? '').trim() || null,
+        timezone: body.business?.timezone ? String(body.business.timezone).trim() : null,
       },
       details: {
         party_size: details.party_size ?? null,

@@ -58,6 +58,11 @@ export const config = {
   defaultLanguage: str(process.env.DEFAULT_LANGUAGE, 'en'),
   // Used to sign completion webhooks when a request does not bring its own secret.
   callbackSecret: str(process.env.CALLBACK_SECRET, ''),
+  // Leave the timezone empty to skip the calling-hours guard. Set it to the
+  // business's zone (for example Africa/Casablanca) to enforce the window.
+  defaultCallTimezone: str(process.env.DEFAULT_CALL_TIMEZONE, ''),
+  callWindowStart: str(process.env.CALL_WINDOW_START, '08:00'),
+  callWindowEnd: str(process.env.CALL_WINDOW_END, '21:00'),
   enableAmd: bool(process.env.ENABLE_AMD, true),
   allowInboundOutbound: bool(process.env.ALLOW_INBOUND_OUTBOUND, false),
   callTimeoutSeconds: num(process.env.CALL_TIMEOUT_SECONDS, 300),

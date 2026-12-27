@@ -257,3 +257,32 @@ test('the TwiML carries the quality flags and the call hints', async () => {
     await ctx.close();
   }
 });
+
+test('a suppressed number is refused before any dial', async () => {
+  const ctx = await boot();
+  try {
+    const created = await fetch(`http://127.0.0.1:${ctx.port}/api/suppression`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ number: booking.to, reason: 'asked not to be called' }),
+    });
+    assert.equal(created.status, 201);
+
+    const res = await fetch(`http://127.0.0.1:${ctx.port}/api/calls`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(booking),
+    });
+    assert.equal(res.status, 403);
+    const body = await res.json();
+    assert.equal(body.error, 'suppressed');
+    assert.match(body.detail, /do-not-call/);
+
+    const released = await fetch(`http://127.0.0.1:${ctx.port}/api/suppression/${encodeURIComponent(booking.to)}`, {
+      method: 'DELETE',
+    });
+    assert.equal(released.status, 200);
+  } finally {
+    await ctx.close();
+  }
+});
