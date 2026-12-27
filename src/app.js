@@ -24,6 +24,7 @@ import { callsToCsv, chainToCsv } from './table.js';
 import { usageToday, spendCheck, findDuplicate } from './guard.js';
 import { purgeExpired, deleteCall } from './retention.js';
 import { statusReport, statusPage } from './status.js';
+import { comparisonRow, compare, COMPARE_BY } from './compare.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
 /**
@@ -590,12 +591,17 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
     const { to: _firstTarget, ...request } = parsed.request;
 
     const dryRun = req.query.dry_run === '1' || req.body.dry_run === true;
+    const compareBy = req.body.compare_by ?? null;
+    if (compareBy != null && !COMPARE_BY.includes(String(compareBy))) {
+      return res.status(400).json({ error: 'invalid_request', details: [`\`compare_by\` must be one of ${COMPARE_BY.join(', ')}.`] });
+    }
     const chain = createChain({
       request,
       targets: targets.targets,
       mustHave: Array.isArray(mustHave) ? mustHave.map(String) : [],
       dryRun,
     });
+    chain.compare_by = compareBy ? String(compareBy) : null;
     chains.set(chain.id, chain);
 
     const job = await startChainCall(chain);
@@ -639,6 +645,17 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       must_have: chain.must_have,
       request: chain.request,
       targets: chain.rows,
+      comparison: chain.compare_by
+        ? compare(
+            chain.rows
+              .filter((row) => row.call_id)
+              .map((row) => {
+                const job = store.get(row.call_id);
+                return comparisonRow(job ?? { id: row.call_id, request: { to: row.to }, label: row.label }, job?.result ?? null);
+              }),
+            { by: chain.compare_by },
+          )
+        : null,
       winner: winner?.result ?? null,
       winner_call_id: chain.winner_call_id,
     });

@@ -286,6 +286,8 @@ curl -X POST http://localhost:3000/api/chains \
 
 The first number is dialled straight away. When that call finishes, the chain checks the result: if `success` is true and every field in `must_have` is present, the chain stops and that call becomes `winner_call_id`. Otherwise it dials the next number, up to ten. Each call is an ordinary call with its own request and its own result, so a chain costs exactly what its calls cost. `?dry_run=1` plans the chain without dialling, which is how it runs here.
 
+Add `compare_by: "time"` (or `"price"`) and the chain answers the question the caller actually has: `GET /api/chains/:id` returns `comparison` with every target ranked, a `best` pick and a sentence saying why it won. A call that did not succeed never wins, and one without a time or price sinks to the bottom rather than being ranked on a guess.
+
 `GET /api/chains/:id/table.csv` gives the chain as a spreadsheet. `GET /api/table.csv` gives every recent call the same way: target, outcome, fields, minutes, estimated cost, recording link.
 
 ### Manners on the line
@@ -473,7 +475,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-144 tests, no network, no account, including 13 golden transcripts:
+148 tests, no network, no account, including 13 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -511,6 +513,7 @@ npm test
 - a menu, a person and a voicemail are told apart in three languages, and a voicemail ends the call instead of leaving a booking
 - the MCP server introduces itself, lists its three tools, and places a dry-run call through the real API
 - a negotiation policy reaches the prompt, and the transcript is checked for what was actually asked
+- a chain can rank its calls by time or price, and a failed call never wins
 
 ### Running a call without a phone or a model
 
