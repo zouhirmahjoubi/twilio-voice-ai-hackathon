@@ -29,6 +29,37 @@ WebSocket /ws
 GET /api/calls/:id  or  the callback_url  or  /r/:id
 ```
 
+
+## One turn, in sequence
+
+Timings are the ones the code measures (`result.latency`), not a target.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Person on the phone
+    participant T as Twilio Conversation Relay
+    participant S as CallSession (this service)
+    participant M as Model
+
+    P->>T: "Two at eight on Friday? Yes, that works."
+    T->>S: prompt {voicePrompt, last: true, lang}
+    Note over S: turn queued (never two at once),<br/>language heard, guardrails armed
+    S->>M: system prompt + last 8 turns
+    M-->>S: first token (~180–400 ms on qwen3.8-27b)
+    S->>T: text tokens {token, last: false, lang?}
+    T-->>P: speech (TTS, interruptible)
+    M-->>S: finish_call {time, date, party_size, name}
+    S->>T: "Let me read that back: January 2nd, 8 pm, 2, Zouhir. Have I got that right?"
+    T-->>P: read-back
+    P->>T: "Yes, that's right."
+    T->>S: prompt
+    Note over S: read-back confirmed
+    S->>T: "Thank you. Goodbye."
+    S->>S: extract → audit → result {outcome, confirmation, evidence, badge}
+    S-->>S: GET /api/calls/:id, callback_url, /r/:id
+```
+
 ## Decisions
 
 **Twilio does voice, we do thinking.** Conversation Relay owns speech-to-text, text-to-speech, turn detection and the media path. The service only receives transcripts and sends text. That keeps the interesting code in one place and means the voice stack can change (ElevenLabs, Google, Amazon) without touching the agent.

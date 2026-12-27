@@ -171,6 +171,7 @@ ${
     ? `<div class="panel"><strong>Call in progress.</strong> This page refreshes every few seconds. The structured result appears here as soon as the call ends.</div>`
     : `<div class="panel">
   <p style="margin:0 0 8px">${result.success ? '<span class="pill ok">success</span>' : `<span class="pill bad">${escape(result.outcome)}</span>`}</p>
+  ${result.badge ? `<p class="muted" style="margin:0 0 8px">${escape(result.badge)}</p>` : ''}
   <p style="margin:0" dir="auto">${escape(result.summary ?? 'No summary.')}</p>
   ${confirmationRows ? `<dl class="grid">${confirmationRows}</dl>` : ''}
   ${result.confidence != null ? `<p class="muted" style="margin:12px 0 0">Extraction confidence ${escape(result.confidence)} · source: ${escape(result.extraction ?? 'unknown')}</p>` : ''}

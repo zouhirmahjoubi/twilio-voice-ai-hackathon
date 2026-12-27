@@ -157,10 +157,12 @@ export function normalizeResult(raw = {}, context = {}) {
     twilio: context.twilio ?? {},
     model: context.model ?? null,
     extraction: context.extractionSource ?? null,
+    latency: context.latency ?? null,
   };
   // Claims the agent made that nothing in the call supported. Present only when
   // there were some, so a clean result stays clean.
   if (context.guardrails?.length) base.guardrails = context.guardrails;
+  base.badge = badgeFor(base);
 
   // The result is checked against the request it belongs to. An error here
   // means it does not answer what was asked, so success cannot stand.
@@ -418,4 +420,19 @@ export function parseJsonLoose(text) {
     }
   }
   return null;
+}
+
+/**
+ * The line a builder reads first: how long, how much, how fast. It answers the
+ * first question anyone asks about a phone API, on the result itself.
+ */
+export function badgeFor(result) {
+  const parts = [];
+  const seconds = Number(result.duration_seconds ?? 0);
+  if (seconds > 0) parts.push(seconds >= 60 ? `${Math.floor(seconds / 60)} m ${seconds % 60} s` : `${seconds} s`);
+  const total = result.cost?.total_usd;
+  if (total != null) parts.push(`$${total}`);
+  const p50 = result.latency?.first_token_p50_ms;
+  if (p50 != null) parts.push(`p50 response ${(p50 / 1000).toFixed(2)} s`);
+  return parts.join(' · ');
 }

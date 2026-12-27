@@ -84,3 +84,13 @@ test('a confirmed booking whose time nobody said is downgraded', () => {
   assert.equal(result.success, false);
   assert.match(result.audit.downgraded, /lost its date and time/);
 });
+
+test('the badge says how long, how much and how fast', async () => {
+  const { badgeFor } = await import('../src/result.js');
+  const result = normalizeResult(
+    { outcome: 'confirmed', reference: 'R-4471', date: '2027-01-02', time: '20:00', party_size: 2, name: 'Zouhir' },
+    { callId: 'c6', seconds: 134, transcript, request, direction: 'outbound', latency: { turns: 3, first_token_p50_ms: 720, first_token_p90_ms: 1100 } },
+  );
+  assert.match(result.badge, /^2 m 14 s · \$0\.\d+ · p50 response 0\.72 s$/);
+  assert.equal(badgeFor({ duration_seconds: 0, cost: null, latency: null }), '');
+});

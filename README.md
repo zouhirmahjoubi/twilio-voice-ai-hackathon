@@ -129,7 +129,7 @@ agent                Call Relay                          Twilio                 
 - The model is any OpenAI-compatible chat completions endpoint: OpenAI, OpenRouter, Groq, Together, a local vLLM or Ollama.
 - The result comes from two places: a `finish_call` tool the model calls while the person is still on the line, and, if that never happens, a second pass that reads the transcript. The tool call wins where they disagree, because it was written during the call.
 
-More detail, including why the loop is built this way: [docs/architecture.md](docs/architecture.md).
+More detail, including why the loop is built this way and a sequence diagram of one turn: [docs/architecture.md](docs/architecture.md). The three-minute demo shot list is [docs/demo-script.md](docs/demo-script.md).
 
 ## Run it
 
@@ -393,7 +393,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-93 tests, no network, no account:
+94 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -421,6 +421,7 @@ npm test
 - one plan carries the opening, the prompt, the stop condition and the schema, and the plan endpoint places no call
 - an invented reference is removed, a spoken one is kept, and a confirmed booking without a supported time is downgraded
 - an auto call asks for multi-language recognition, answers in the language it hears, and does not switch twice for the same language
+- every result carries a badge: duration, estimated cost, p50 first-token time
 
 ### Running a call without a phone or a model
 
