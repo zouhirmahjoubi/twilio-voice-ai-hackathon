@@ -22,6 +22,7 @@ import { compilePlan } from './plan.js';
 import { normalizeTargets, createChain, nextStep, rowForJob, CHAIN_MAX_TARGETS } from './chain.js';
 import { callsToCsv, chainToCsv } from './table.js';
 import { usageToday, spendCheck, findDuplicate } from './guard.js';
+import { purgeExpired, deleteCall } from './retention.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 
 /**
@@ -506,6 +507,11 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
       }
     }
 
+    // The client's choice wins; otherwise the service default decides whether the
+    // opening says the call is transcribed.
+    if (parsed.request.recording_notice == null) {
+      parsed.request.recording_notice = config.recordingNoticeDefault === true;
+    }
     const job = store.create({ request: parsed.request, direction: 'outbound' });
     if (idempotencyKey) idempotency.set(idempotencyKey, job.id);
     const wantsWait = req.query.wait === '1' || req.body.wait === true;
@@ -688,6 +694,19 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
         config.dailySpendCapUsd > 0 ? Math.max(0, Math.round((config.dailySpendCapUsd - usage.estimated_usd) * 10000) / 10000) : null,
       note: 'Estimates from published list prices, for the calls this process still remembers.',
     });
+  });
+
+  /** Delete one call: transcript, result and any local recording. */
+  app.delete('/api/calls/:id', requireApiKey, (req, res) => {
+    const removed = deleteCall({ store, id: req.params.id, logger });
+    if (!removed) return res.status(404).json({ error: 'not_found' });
+    return res.json(removed);
+  });
+
+  /** Purge what is past RETENTION_DAYS. Runs once at startup too. */
+  app.post('/api/maintenance/purge', requireApiKey, (_req, res) => {
+    const outcome = purgeExpired({ store, olderThanDays: config.retentionDays, logger });
+    res.json({ ...outcome, retention_days: config.retentionDays });
   });
 
   app.get('/api/suppression', requireApiKey, (_req, res) => {

@@ -82,6 +82,11 @@ export const config = {
   // The same objective at the same number inside this window is refused as a
   // duplicate. 0 turns the check off.
   duplicateWindowMinutes: num(process.env.DUPLICATE_WINDOW_MINUTES, 10),
+  // Calls older than this are purged at startup and on demand. 0 keeps forever.
+  retentionDays: num(process.env.RETENTION_DAYS, 30),
+  // Say in the opening that the call is transcribed. Off by default; turn it on
+  // for the regions and clients that require it.
+  recordingNoticeDefault: bool(process.env.RECORDING_NOTICE_DEFAULT, false),
 
   dataDir: path.resolve(process.cwd(), str(process.env.DATA_DIR, 'data')),
   // RECORD_CALLS=1 keeps every call's frames and model replies, so it can be

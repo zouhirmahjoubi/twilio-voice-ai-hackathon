@@ -92,6 +92,12 @@ export function createStore({ dataDir, limit = 300 } = {}) {
       return job;
     },
 
+    delete(id) {
+      const existed = jobs.delete(id);
+      if (existed) persist();
+      return existed;
+    },
+
     list(limit = 50) {
       return [...jobs.values()]
         .sort((a, b) => b.created_at.localeCompare(a.created_at))

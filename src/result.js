@@ -120,6 +120,7 @@ export function parseCallRequest(body = {}) {
       tone: toneProfile(tone).name,
       pronounce: pronunciation.map,
       must_ask: Array.isArray(mustAsk) ? mustAsk.map((q) => String(q).trim()) : [],
+      recording_notice: body.recording_notice == null ? null : body.recording_notice === true || body.recording_notice === 'always',
       budget: parseBudget(body.budget),
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
       callback_secret: typeof body.callback_secret === 'string' ? body.callback_secret : null,

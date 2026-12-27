@@ -221,8 +221,21 @@ export function spokenTime(time, lang = 'en') {
   return minutes === 0 ? `${numberWord(twelve)} ${suffix}` : `${numberWord(twelve)} ${numberWord(minutes)} ${suffix}`;
 }
 
+/** "This call is transcribed" in the language being spoken. */
+export function noticeFor(lang = 'en') {
+  if (lang === 'ar') return 'هذه المكالمة تُنسخ نصياً بمساعدة مساعد آلي.';
+  if (lang === 'fr') return 'Cet appel est transcrit par un assistant automatique.';
+  return 'This call is transcribed by an AI assistant.';
+}
+
 /** The first line of the call, in the language being spoken. */
 export function greetingFor(request, lang = 'en') {
+  const opening = greetingBody(request, lang);
+  if (request.recording_notice !== true) return opening;
+  return `${opening} ${noticeFor(lang)}`;
+}
+
+function greetingBody(request, lang = 'en') {
   const { details } = request;
   const count = details.party_size;
   if (request.objective !== 'book_table') {

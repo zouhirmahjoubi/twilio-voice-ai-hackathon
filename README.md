@@ -242,6 +242,8 @@ Other endpoints:
 | `GET` | `/api/table.csv` | Every recent call as one CSV row: target, outcome, fields, minutes, cost, recording. |
 | `POST` | `/api/kill-switch` | `{enabled: false}` stops every new call; `true` allows them again. |
 | `GET` | `/api/usage` | Calls, minutes and estimated dollars today, against `DAILY_SPEND_CAP_USD`. |
+| `DELETE` | `/api/calls/:id` | Delete one call: transcript, result and any local recording. |
+| `POST` | `/api/maintenance/purge` | Purge calls past `RETENTION_DAYS` (default 30; 0 keeps forever). |
 | `GET` | `/healthz` | Runtime: Twilio configured or not, model, public URL. |
 
 Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
@@ -343,6 +345,16 @@ A request can carry a ceiling:
 
 When the person on the phone names a price above it, the agent does not agree, does not haggle and does not convert: it says "I need to confirm that amount with the person I am calling for. I will call you back.", ends the call, and returns `outcome: "needs_approval"` with `approval_required: {price, limit, reason, quote}`. The caller decides, then calls again. A price in a different currency from the limit also stops the call, because a quiet conversion is exactly the kind of mistake this exists to prevent. With no ceiling set, nothing changes.
 
+### What is kept, and for how long
+
+This service records strangers' conversations, so retention is a feature, not an afterthought.
+
+- `DELETE /api/calls/:id` removes one call: transcript, structured result and any local recording file.
+- `RETENTION_DAYS` (default 30, `0` keeps forever) purges older calls; `POST /api/maintenance/purge` runs it on demand.
+- `recording_notice: true` on a request (or `RECORDING_NOTICE_DEFAULT=true`) adds one sentence to the opening: "This call is transcribed by an AI assistant", in the language being spoken.
+
+Twilio's own audio recording is off in this build (`Record: "false"`), so what is purged is the transcript and the result, not audio Twilio never made.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -415,7 +427,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-106 tests, no network, no account:
+111 tests, no network, no account:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -446,6 +458,7 @@ npm test
 - every result carries a badge: duration, estimated cost, p50 first-token time
 - an idempotency key makes one call, a duplicate inside the window is refused, the kill switch stops new calls, and a call past the daily cap is refused with the numbers
 - a price above the caller's ceiling ends the call with nothing agreed and the amount returned for a decision
+- a call can be deleted, calls past the window are purged with their recordings, and the notice line appears in all three languages when asked
 
 ### Running a call without a phone or a model
 
