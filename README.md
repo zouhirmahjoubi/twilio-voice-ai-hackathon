@@ -390,6 +390,17 @@ Recognition covers English, French and Arabic phrasing. Twilio's machine detecti
 
 Three tools: `place_call` (the same body as `POST /api/calls`, plus `dry_run`), `get_call` and `get_result`. It is a thin client of the HTTP API on purpose: the API stays the one place where a call is placed, checked and billed. Nothing is placed until a client asks for it, and with `dry_run: true` nothing is placed at all.
 
+### Ask, do not just accept
+
+An assistant that books the first thing offered is a phone tree with better manners. `negotiation` asks the questions that make the answer useful, and `details.ask_for` asks for the person who can actually answer:
+
+```json
+{ "negotiation": { "cheapest_slot": true, "cancellation_policy": true, "written_confirmation": false },
+  "details": { "ask_for": "service manager" } }
+```
+
+`negotiation: true` turns on the defaults (cheapest slot, cancellation policy). The prompt gets the rules, and afterwards the transcript is checked: `result.negotiation` lists what was `wanted`, what the agent actually `asked`, and what it `missing`. A rule in a prompt is a hope; a check on the transcript is a fact. Asking only for a person does not silently turn the other rules on.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -462,7 +473,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-139 tests, no network, no account, including 13 golden transcripts:
+144 tests, no network, no account, including 13 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -499,6 +510,7 @@ npm test
 - thirteen golden transcripts, one per outcome that matters, fail loudly if the result pipeline drifts
 - a menu, a person and a voicemail are told apart in three languages, and a voicemail ends the call instead of leaving a booking
 - the MCP server introduces itself, lists its three tools, and places a dry-run call through the real API
+- a negotiation policy reaches the prompt, and the transcript is checked for what was actually asked
 
 ### Running a call without a phone or a model
 

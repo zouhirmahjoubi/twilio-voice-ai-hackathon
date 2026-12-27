@@ -13,6 +13,7 @@ import { unsupportedClaims, readBackLine } from '../guardrails.js';
 import { applyPronunciation } from '../pronounce.js';
 import { checkCommitment, approvalLine } from '../approval.js';
 import { classifyAnswer, branchPlan, voicemailLine } from '../branch.js';
+import { negotiationCheck } from '../negotiation.js';
 import { AUTO_LANGUAGE, codeForTag, languageProfile } from '../languages.js';
 
 /**
@@ -541,6 +542,7 @@ export class CallSession {
       budgetHit: this.budgetHit ?? null,
       guardrails: this.guardrails,
       branch: this.branch,
+      negotiation: negotiationCheck(this.transcript, this.job.request?.negotiation ?? null),
       latency: summarizeLatency(this.timings),
       relayError: this.lastRelayError ?? null,
     });

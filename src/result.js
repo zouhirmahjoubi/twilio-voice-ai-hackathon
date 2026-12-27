@@ -3,6 +3,7 @@ import { LANGUAGE_CODES, languageProfile, resolveLanguage, AUTO_LANGUAGE } from 
 import { validateResultAgainstRequest } from './contract.js';
 import { TONES, toneProfile } from './tone.js';
 import { parsePronunciation } from './pronounce.js';
+import { negotiationPlan } from './negotiation.js';
 import { auditResult } from './audit.js';
 
 export const OBJECTIVES = ['book_table', 'ask_question'];
@@ -120,6 +121,7 @@ export function parseCallRequest(body = {}) {
       tone: toneProfile(tone).name,
       pronounce: pronunciation.map,
       must_ask: Array.isArray(mustAsk) ? mustAsk.map((q) => String(q).trim()) : [],
+      negotiation: negotiationPlan({ negotiation: body.negotiation ?? null, askFor: details.ask_for ?? null }),
       recording_notice: body.recording_notice == null ? null : body.recording_notice === true || body.recording_notice === 'always',
       budget: parseBudget(body.budget),
       callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
@@ -177,6 +179,7 @@ export function normalizeResult(raw = {}, context = {}) {
     extraction: context.extractionSource ?? null,
     latency: context.latency ?? null,
     branch: context.branch ?? null,
+    negotiation: context.negotiation ?? null,
   };
   // Claims the agent made that nothing in the call supported. Present only when
   // there were some, so a clean result stays clean.
