@@ -446,6 +446,12 @@ After a few dozen calls the store knows something no directory does: this garage
 
 The dry-run button creates a real call job and dials nothing, which is what makes it safe to press here: no number has been bought.
 
+### The Morocco profile
+
+`profile: "morocco"` is one line for the home market: French on the line, Darija understood, the answer written in Arabic. It sets `language: "fr"` and `result_language: "ar"` unless the caller says otherwise, and it puts four rules in the prompt: understand Darija, answer a Darija greeting briefly in the same register, answer Arabic speech in simple Modern Standard Arabic, and write the summary in Arabic.
+
+The caveat is not buried: **there is no Darija voice on Twilio.** The agent understands Darija and speaks French or Modern Standard Arabic, and a Darija answer is transcribed approximately. The profile says so in its own `caveat` field and the README says so here.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -518,7 +524,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-162 tests, no network, no account, including 13 golden transcripts:
+166 tests, no network, no account, including 13 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -561,6 +567,7 @@ npm test
 - a real result keeps the published schema, and a broken one is told exactly what is wrong
 - reliability counts answered calls, and a chain can dial the numbers that answer first
 - the console page renders its form and its live panels, and points at the real endpoints
+- the Morocco profile sets French on the line and Arabic in the answer, and never claims a Darija voice
 
 ### Running a call without a phone or a model
 

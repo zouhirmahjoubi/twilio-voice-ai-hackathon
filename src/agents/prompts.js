@@ -9,6 +9,7 @@ export const BUSINESS_MARK = '[agent:business-sim]';
 import { toneProfile } from '../tone.js';
 import { pronunciationRules } from '../pronounce.js';
 import { negotiationRules } from '../negotiation.js';
+import { profileRules } from '../profiles.js';
 
 export function outboundSystemPrompt({ request, today, language, mustAsk = [] }) {
   const { details, business, constraints } = request;
@@ -59,7 +60,7 @@ HOW TO TALK
 ${moneyRule ? `- ${moneyRule}\n` : ''}- If you do not know something, say you will check with ${details.name ?? 'the requester'}. Never invent a price, a policy or a confirmation number.
 - If you reach voicemail, do not leave a booking. Say you will call back and call finish_call with outcome voicemail.
 
-${mustAskSection(mustAsk)}${negotiationRules(request.negotiation)}${pronunciationRules(request.pronounce)}BEFORE YOU HANG UP
+${mustAskSection(mustAsk)}${profileRules(request.profile)}${negotiationRules(request.negotiation)}${pronunciationRules(request.pronounce)}BEFORE YOU HANG UP
 Work through this list out loud before you call finish_call:
 1. The day and the time, repeated back to them.
 2. The number of people.

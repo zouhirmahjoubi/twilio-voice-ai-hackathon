@@ -128,6 +128,7 @@ export function parseCallRequest(body = {}) {
       must_ask: Array.isArray(mustAsk) ? mustAsk.map((q) => String(q).trim()) : [],
       negotiation: negotiationPlan({ negotiation: body.negotiation ?? null, askFor: details.ask_for ?? null }),
       result_language: resultLanguage,
+      profile: body.profile ? String(body.profile).trim().toLowerCase() : null,
       stop_when: body.stop_when ? String(body.stop_when).slice(0, 200) : null,
       recording_notice: body.recording_notice == null ? null : body.recording_notice === true || body.recording_notice === 'always',
       budget: parseBudget(body.budget),

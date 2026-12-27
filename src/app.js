@@ -28,6 +28,7 @@ import { comparisonRow, compare, COMPARE_BY } from './compare.js';
 import { applyRecipe, listRecipes } from './recipes.js';
 import { RESULT_SCHEMA, RESULT_SCHEMA_VERSION } from './schema.js';
 import { reliabilityFor, orderByReliability } from './reliability.js';
+import { applyProfile } from './profiles.js';
 import { indexPage, resultPage, notFoundPage, livePage, liveIndexPage } from './views/pages.js';
 import { consolePage } from './views/app-page.js';
 
@@ -442,7 +443,9 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
   // ---- agent-facing API ----
 
   app.post('/api/calls', requireApiKey, async (req, res) => {
-    const withRecipe = applyRecipe(req.body ?? {});
+    const withProfile = applyProfile(req.body ?? {});
+    if (!withProfile.ok) return res.status(400).json({ error: 'invalid_request', details: withProfile.errors });
+    const withRecipe = applyRecipe(withProfile.body);
     if (!withRecipe.ok) return res.status(400).json({ error: 'invalid_request', details: withRecipe.errors });
     const parsed = parseCallRequest(withRecipe.body);
     if (!parsed.ok) {
@@ -687,7 +690,9 @@ export function createApp({ config = defaultConfig, logger = console, llm: provi
    * think, stop on and return, before anything is dialled.
    */
   app.post('/api/plan', requireApiKey, (req, res) => {
-    const withRecipe = applyRecipe(req.body ?? {});
+    const withProfile = applyProfile(req.body ?? {});
+    if (!withProfile.ok) return res.status(400).json({ error: 'invalid_request', details: withProfile.errors });
+    const withRecipe = applyRecipe(withProfile.body);
     if (!withRecipe.ok) return res.status(400).json({ error: 'invalid_request', details: withRecipe.errors });
     const parsed = parseCallRequest(withRecipe.body);
     if (!parsed.ok) return res.status(400).json({ error: 'invalid_request', details: parsed.errors });
