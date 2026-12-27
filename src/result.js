@@ -325,9 +325,24 @@ function comparable(text) {
     .replace(/[\u064B-\u0652]/g, '')
     .replace(/[أإآ]/g, 'ا')
     .split(/[^\p{L}\p{N}]+/u)
-    .map((word) => NUMBER_WORDS[word] ?? word)
+    // The hamza was normalised away above, so try the word as written too:
+    // "أربعة" is a four, and so is "اربعة".
+    .map((word) => NUMBER_WORDS[word] ?? NUMBER_WORDS[restoreHamza(word)] ?? word)
     .join('')
     .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+/** The common Arabic words whose spelling the normaliser changed. */
+const HAMZA_WORDS = {
+  اربعة: 'أربعة',
+  اربع: 'أربع',
+  اثنين: 'اثنين',
+  اثنان: 'اثنان',
+  احد: 'أحد',
+};
+
+function restoreHamza(word) {
+  return HAMZA_WORDS[word] ?? word;
 }
 
 function parseBudget(budget = {}) {
