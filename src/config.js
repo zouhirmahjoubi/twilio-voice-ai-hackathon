@@ -1,0 +1,84 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+// .env is optional. Node >=20.12 can load it without a dependency.
+const envPath = path.resolve(process.cwd(), '.env');
+if (fs.existsSync(envPath)) {
+  try {
+    process.loadEnvFile(envPath);
+  } catch (err) {
+    console.warn('[config] could not read .env:', err.message);
+  }
+}
+
+const str = (v, d = '') => (v == null ? d : String(v).trim());
+const num = (v, d) => {
+  const n = Number(v);
+  return v == null || v === '' || !Number.isFinite(n) ? d : n;
+};
+const bool = (v, d) => (v == null || v === '' ? d : /^(1|true|yes|on)$/i.test(String(v)));
+
+const port = num(process.env.PORT, 8080);
+const publicBaseUrl = str(process.env.PUBLIC_BASE_URL, `http://localhost:${port}`).replace(/\/+$/, '');
+const wsUrl = `${publicBaseUrl.replace(/^http/, 'ws')}/ws`;
+
+const accountSid = str(process.env.TWILIO_ACCOUNT_SID);
+const authToken = str(process.env.TWILIO_AUTH_TOKEN);
+const phoneNumber = str(process.env.TWILIO_PHONE_NUMBER);
+
+export const config = {
+  port,
+  publicBaseUrl,
+  wsUrl,
+  isHttps: publicBaseUrl.startsWith('https://'),
+
+  twilio: {
+    accountSid,
+    authToken,
+    phoneNumber,
+    configured: Boolean(accountSid && authToken && phoneNumber),
+    validateSignature: bool(process.env.VALIDATE_TWILIO_SIGNATURE, Boolean(authToken)),
+  },
+
+  llm: {
+    provider: str(process.env.LLM_PROVIDER, 'openai').toLowerCase(),
+    apiKey: str(process.env.LLM_API_KEY) || str(process.env.OPENAI_API_KEY),
+    baseUrl: str(process.env.LLM_BASE_URL, 'https://api.openai.com/v1').replace(/\/+$/, ''),
+    model: str(process.env.LLM_MODEL, 'gpt-4o-mini'),
+    maxTokens: num(process.env.LLM_MAX_TOKENS, 220),
+    temperature: num(process.env.LLM_TEMPERATURE, 0.5),
+    timeoutMs: num(process.env.LLM_TIMEOUT_MS, 20000),
+  },
+
+  apiKey: str(process.env.API_KEY),
+  enableAmd: bool(process.env.ENABLE_AMD, true),
+  allowInboundOutbound: bool(process.env.ALLOW_INBOUND_OUTBOUND, false),
+  callTimeoutSeconds: num(process.env.CALL_TIMEOUT_SECONDS, 300),
+  ringTimeoutSeconds: num(process.env.RING_TIMEOUT_SECONDS, 25),
+
+  dataDir: path.resolve(process.cwd(), str(process.env.DATA_DIR, 'data')),
+  voice: {
+    language: 'en-US',
+    ttsProvider: 'ElevenLabs',
+    voice: '11labs-Adrian',
+    transcriptionProvider: 'Deepgram',
+    speechModel: 'nova-3-general',
+  },
+};
+
+export function describeRuntime() {
+  return {
+    public_base_url: config.publicBaseUrl,
+    websocket_url: config.wsUrl,
+    twilio_configured: config.twilio.configured,
+    signature_validation: config.twilio.configured && config.twilio.validateSignature,
+    llm: {
+      provider: config.llm.provider,
+      model: config.llm.provider === 'mock' ? 'scripted-mock' : config.llm.model,
+      base_url: config.llm.provider === 'mock' ? null : config.llm.baseUrl,
+    },
+    api_key_required: Boolean(config.apiKey),
+    answering_machine_detection: config.enableAmd,
+    inbound_can_dial_out: config.allowInboundOutbound,
+  };
+}

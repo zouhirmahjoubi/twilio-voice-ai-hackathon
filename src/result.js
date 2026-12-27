@@ -1,0 +1,194 @@
+import { estimateCallCost } from './pricing.js';
+
+export const OBJECTIVES = ['book_table', 'ask_question'];
+export const OUTCOMES = [
+  'confirmed',
+  'alternative_offered',
+  'declined',
+  'no_answer',
+  'voicemail',
+  'wrong_number',
+  'failed',
+  'incomplete',
+];
+
+const E164 = /^\+[1-9]\d{6,14}$/;
+
+/**
+ * Validate the structured request an agent posts. Returns { ok, errors, request }.
+ * Everything here is a load-bearing input: a wrong number dials a stranger.
+ */
+export function parseCallRequest(body = {}) {
+  const errors = [];
+  const to = String(body.to ?? '').replace(/[\s()\-.]/g, '');
+  if (!to) errors.push('`to` is required: the phone number to call, in E.164 format.');
+  else if (!E164.test(to)) errors.push('`to` must be an E.164 phone number, for example +14155550123.');
+
+  const objective = String(body.objective ?? '').trim();
+  if (!objective) errors.push('`objective` is required. Supported: ' + OBJECTIVES.join(', ') + '.');
+  else if (!OBJECTIVES.includes(objective)) {
+    errors.push(`Unsupported objective "${objective}". Supported: ${OBJECTIVES.join(', ')}.`);
+  }
+
+  const details = body.details ?? {};
+  if (objective === 'book_table') {
+    if (!Number.isInteger(details.party_size) || details.party_size < 1) {
+      errors.push('`details.party_size` must be a positive integer for a booking.');
+    }
+    if (!details.date) errors.push('`details.date` is required (YYYY-MM-DD).');
+    if (!details.time) errors.push('`details.time` is required (24h HH:MM).');
+    if (!details.name) errors.push('`details.name` is required: the name to book under.');
+  }
+  if (objective === 'ask_question' && !String(details.question ?? '').trim()) {
+    errors.push('`details.question` is required when the objective is ask_question.');
+  }
+
+  if (errors.length) return { ok: false, errors };
+
+  return {
+    ok: true,
+    request: {
+      to,
+      objective,
+      business: {
+        name: String(body.business?.name ?? '').trim() || null,
+      },
+      details: {
+        party_size: details.party_size ?? null,
+        date: details.date ?? null,
+        time: details.time ?? null,
+        name: details.name ?? null,
+        question: details.question ? String(details.question).trim() : null,
+        notes: details.notes ? String(details.notes).trim() : null,
+      },
+      constraints: {
+        latest_time: body.constraints?.latest_time ?? null,
+        earliest_time: body.constraints?.earliest_time ?? null,
+        accept_alternative_time: body.constraints?.accept_alternative_time !== false,
+        accept_alternative_date: body.constraints?.accept_alternative_date === true,
+      },
+      callback_url: typeof body.callback_url === 'string' ? body.callback_url : null,
+      metadata: body.metadata ?? null,
+    },
+  };
+}
+
+/**
+ * Turn whatever the model produced into the result an agent can rely on.
+ * `success` is never taken from the model: it is derived from the outcome, so a
+ * model that says "success: true" about a refusal cannot fake it.
+ */
+export function normalizeResult(raw = {}, context = {}) {
+  const outcome = OUTCOMES.includes(raw.outcome) ? raw.outcome : 'incomplete';
+  const confirmation = {
+    reference: clean(raw.reference ?? raw.confirmation?.reference),
+    date: clean(raw.date ?? raw.confirmation?.date),
+    time: clean(raw.time ?? raw.confirmation?.time),
+    party_size: toInt(raw.party_size ?? raw.confirmation?.party_size),
+    name: clean(raw.name ?? raw.confirmation?.name),
+    notes: clean(raw.notes ?? raw.confirmation?.notes),
+  };
+  const alternatives = Array.isArray(raw.alternatives)
+    ? raw.alternatives
+        .map((alt) => ({ date: clean(alt.date), time: clean(alt.time), note: clean(alt.note) }))
+        .filter((alt) => alt.date || alt.time)
+    : [];
+
+  const seconds = context.seconds ?? 0;
+  return {
+    call_id: context.callId ?? null,
+    status: context.status ?? 'completed',
+    objective: context.objective ?? null,
+    outcome,
+    success: outcome === 'confirmed',
+    confirmation,
+    alternatives,
+    summary: clean(raw.summary) ?? defaultSummary(outcome, confirmation, context.objective),
+    confidence: typeof raw.confidence === 'number' ? Math.min(1, Math.max(0, raw.confidence)) : null,
+    transcript: context.transcript ?? [],
+    started_at: context.startedAt ?? null,
+    ended_at: context.endedAt ?? null,
+    duration_seconds: seconds,
+    cost: estimateCallCost({ seconds, direction: context.direction, usage: context.usage }),
+    twilio: context.twilio ?? {},
+    model: context.model ?? null,
+    extraction: context.extractionSource ?? null,
+  };
+}
+
+function defaultSummary(outcome, confirmation, objective) {
+  const parts = [];
+  if (confirmation.party_size) parts.push(`${confirmation.party_size} ${confirmation.party_size === 1 ? 'person' : 'people'}`);
+  if (confirmation.time) parts.push(`at ${friendlyTime(confirmation.time)}`);
+  if (confirmation.date) parts.push(`on ${friendlyDate(confirmation.date)}`);
+  const detail = parts.join(' ');
+  switch (outcome) {
+    case 'confirmed':
+      return `Confirmed${detail ? ` ${detail}` : ''}${confirmation.reference ? `, reference ${confirmation.reference}` : ''}.`;
+    case 'alternative_offered':
+      return 'The exact request was not available; the business offered another time.';
+    case 'declined':
+      return 'The business declined the request.';
+    case 'no_answer':
+      return 'Nobody answered the call.';
+    case 'voicemail':
+      return 'The call reached voicemail, so no conversation happened.';
+    case 'wrong_number':
+      return 'The number did not reach the expected business.';
+    case 'failed':
+      return 'The call did not connect.';
+    default:
+      return objective === 'book_table'
+        ? 'The call ended without a confirmed booking.'
+        : 'The call ended without a clear answer.';
+  }
+}
+
+/** "20:00" -> "8 pm", "19:30" -> "7:30 pm". Falls back to the raw value. */
+function friendlyTime(value) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim());
+  if (!match) return String(value ?? '');
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const suffix = hours >= 12 ? 'pm' : 'am';
+  const twelve = hours % 12 === 0 ? 12 : hours % 12;
+  return minutes === 0 ? `${twelve} ${suffix}` : `${twelve}:${String(minutes).padStart(2, '0')} ${suffix}`;
+}
+
+/** "2026-01-02" -> "Friday, January 2". The weekday is computed, never recalled. */
+function friendlyDate(value) {
+  const date = new Date(`${value}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(value ?? '');
+  return date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+}
+
+function clean(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text === '' ? null : text;
+}
+
+function toInt(value) {
+  const n = Number.parseInt(value, 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Models wrap JSON in prose or fences. Dig the object out without trusting it. */
+export function parseJsonLoose(text) {
+  if (!text) return null;
+  if (typeof text === 'object') return text;
+  const fenced = String(text).match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidates = [fenced?.[1], String(text)];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start === -1 || end <= start) continue;
+    try {
+      return JSON.parse(candidate.slice(start, end + 1));
+    } catch {
+      // try the next candidate
+    }
+  }
+  return null;
+}

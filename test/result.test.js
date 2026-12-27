@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseCallRequest, normalizeResult, parseJsonLoose } from '../src/result.js';
+
+const valid = {
+  to: '+1 (415) 555-0123',
+  objective: 'book_table',
+  business: { name: 'Chez Amine' },
+  details: { party_size: 2, date: '2026-01-02', time: '20:00', name: 'Zouhir' },
+};
+
+test('accepts a complete booking request and normalises the number', () => {
+  const parsed = parseCallRequest(valid);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.request.to, '+14155550123');
+  assert.equal(parsed.request.constraints.accept_alternative_time, true);
+});
+
+test('refuses a number that is not E.164', () => {
+  const parsed = parseCallRequest({ ...valid, to: '06 12 34 56 78' });
+  assert.equal(parsed.ok, false);
+  assert.match(parsed.errors[0], /E\.164/);
+});
+
+test('refuses an unsupported objective', () => {
+  const parsed = parseCallRequest({ ...valid, objective: 'order_pizza' });
+  assert.equal(parsed.ok, false);
+  assert.match(parsed.errors.join(' '), /Unsupported objective/);
+});
+
+test('requires the booking details', () => {
+  const parsed = parseCallRequest({ ...valid, details: { name: 'Zouhir' } });
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.errors.length, 3);
+});
+
+test('success is derived from the outcome, not from the model', () => {
+  const result = normalizeResult(
+    { outcome: 'declined', success: true, summary: 'They said no.' },
+    { callId: 'call_x', seconds: 30, direction: 'outbound' },
+  );
+  assert.equal(result.success, false);
+  assert.equal(result.outcome, 'declined');
+});
+
+test('a confirmed booking fills a summary and a cost estimate', () => {
+  const result = normalizeResult(
+    { outcome: 'confirmed', time: '20:00', party_size: 2, reference: 'R4471' },
+    { callId: 'call_x', seconds: 120, direction: 'outbound', usage: { prompt_tokens: 1000, completion_tokens: 200 } },
+  );
+  assert.equal(result.success, true);
+  assert.match(result.summary, /reference R4471/);
+  assert.equal(result.cost.minutes, 2);
+  assert.ok(result.cost.total_usd > 0.15);
+});
+
+test('parseJsonLoose survives code fences and prose', () => {
+  const parsed = parseJsonLoose('Sure. Here you go:\n```json\n{"outcome":"confirmed"}\n```\nDone.');
+  assert.equal(parsed.outcome, 'confirmed');
+  assert.equal(parseJsonLoose('no json here'), null);
+});

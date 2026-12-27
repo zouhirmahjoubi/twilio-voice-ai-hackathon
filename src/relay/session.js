@@ -1,0 +1,281 @@
+import { normalizeResult } from '../result.js';
+
+/**
+ * One live phone conversation.
+ *
+ * Transport-agnostic on purpose: the same session runs against Twilio
+ * Conversation Relay over a WebSocket, and against the simulator in
+ * scripts/simulate-call.mjs. The agent supplies the prompt, the tools and the
+ * final extraction; the session owns turn-taking, latency, barge-in and the
+ * structured result.
+ */
+export class CallSession {
+  constructor({ job, agent, llm, sink, config, store, onFinished, logger = console }) {
+    this.job = job;
+    this.id = job.id;
+    this.agent = agent;
+    this.llm = llm;
+    this.sink = sink;
+    this.config = config;
+    this.store = store;
+    this.onFinished = onFinished;
+    this.logger = logger;
+
+    this.messages = [{ role: 'system', content: agent.systemPrompt }];
+    this.transcript = [];    this.startedAt = new Date().toISOString();
+    this.endedAt = null;
+    this.turnCount = 0;
+    this.finished = false;
+    this.activeController = null;
+    this.idleTimer = null;
+    this.idleNudges = 0;
+    this.deadlineTimer = null;
+    this.pendingResult = null;
+    this.silenceBeforeTurn = false;
+    // Model token counts are cumulative on the client; remember where this call started.
+    this.usageAtStart = { ...(llm.usage ?? {}) };
+    // Turns run one at a time. A caller who speaks twice while the model is
+    // still answering must not get two overlapping replies, and the transcript
+    // must stay in the order things were said.
+    this.turnChain = Promise.resolve();
+
+    // When TwiML already spoke the welcome greeting, Conversation Relay has
+    // played it before this WebSocket exists. Put it in the history so the
+    // model knows what it just said.
+    if (job.greeting) {
+      this.messages.push({ role: 'assistant', content: job.greeting });
+      this.record('agent', job.greeting);
+    }
+  }
+
+  async start() {
+    this.store?.update(this.id, { status: 'in_progress', started_at: this.startedAt });
+    if (!this.job.greeting && this.agent.greeting) this.say(this.agent.greeting);
+    this.armIdleTimer();
+    this.deadlineTimer = setTimeout(() => {
+      this.wrapUp('I need to let you go now. Thank you. Goodbye.');
+    }, this.config.callTimeoutSeconds * 1000);
+    this.deadlineTimer.unref?.();
+  }
+
+  /** Caller finished a turn. Turns are queued so they never interleave. */
+  onPrompt(text) {
+    const utterance = String(text ?? '').trim();
+    if (this.finished || !utterance) return this.turnChain;
+    this.turnChain = this.turnChain.then(() => this.runTurn(utterance)).catch((err) => {
+      this.logger.error(`[call ${this.id}] turn chain error:`, err.message);
+    });
+    return this.turnChain;
+  }
+
+  async runTurn(utterance) {
+    if (this.finished) return;
+    this.clearIdle();
+    this.idleNudges = 0;
+    this.turnCount += 1;
+    this.record('person', utterance);
+    this.messages.push({ role: 'user', content: utterance });
+
+    if (this.turnCount > 24) {
+      await this.wrapUp("I'm sorry, I have to end the call here. Thank you. Goodbye.");
+      return;
+    }
+
+    const controller = new AbortController();
+    this.activeController = controller;
+    let spoke = false;
+
+    // Conversation Relay has no "thinking" sound. If the model is slow, say
+    // something short so the caller does not think the line dropped.
+    const fillerTimer = setTimeout(() => {
+      if (!spoke && !this.finished) this.say('One moment.');
+    }, 900);
+
+    try {
+      const reply = await this.llm.stream({
+        messages: this.messages,
+        tools: this.agent.tools,
+        signal: controller.signal,
+        onToken: (token) => {
+          if (this.finished) return;
+          spoke = true;
+          clearTimeout(fillerTimer);
+          this.sink.send({ type: 'text', token, last: false, interruptible: true });
+        },
+      });
+
+      clearTimeout(fillerTimer);
+      if (this.finished) return;
+      if (spoke) this.sink.send({ type: 'text', token: '', last: true });
+      if (reply.text) {
+        this.record('agent', reply.text);
+        this.messages.push({ role: 'assistant', content: reply.text });
+      }
+
+      const done = await this.runToolCalls(reply.toolCalls);
+      if (!done) this.armIdleTimer();
+    } catch (err) {
+      clearTimeout(fillerTimer);
+      if (controller.signal.aborted) return; // caller barged in; their next turn carries the intent
+      this.logger.error(`[call ${this.id}] turn failed:`, err.message);
+      this.say("Sorry, I didn't catch that. Could you say it again?");
+      this.armIdleTimer();
+    } finally {
+      if (this.activeController === controller) this.activeController = null;
+    }
+  }
+
+  /** Caller started talking over us. Stop the model and stop the audio. */
+  onInterrupt({ utteranceUntilInterrupt } = {}) {
+    this.activeController?.abort();
+    this.activeController = null;
+    if (utteranceUntilInterrupt) {
+      this.record('agent', String(utteranceUntilInterrupt), { interrupted: true });
+    }
+    this.logger.log(`[call ${this.id}] caller interrupted`);
+  }
+
+  onDtmf(digit) {
+    this.record('person', `[keypress ${digit}]`, { dtmf: true });
+  }
+
+  onError(message) {
+    this.logger.warn(`[call ${this.id}] relay error: ${message}`);
+    this.record('system', String(message));
+  }
+
+  /** Socket or call ended. */
+  async onTransportClosed(reason = 'hangup') {
+    await this.finish(reason);
+  }
+
+  say(text) {
+    if (!text || this.finished) return;
+    this.sink.send({ type: 'text', token: text, last: true, interruptible: true });
+    this.record('agent', text);
+    this.messages.push({ role: 'assistant', content: text });
+  }
+
+  async wrapUp(line) {
+    this.say(line);
+    await this.finish('timeout');
+  }
+
+  async runToolCalls(toolCalls = []) {
+    for (const call of toolCalls) {
+      let args = {};
+      try {
+        args = JSON.parse(call.arguments || '{}');
+      } catch {
+        this.logger.warn(`[call ${this.id}] could not parse tool arguments for ${call.name}`);
+      }
+      const handled = await this.agent.handleToolCall(call.name, args, { session: this });
+      if (handled?.finish) {
+        this.pendingResult = { ...(this.pendingResult ?? {}), ...args, extractionSource: 'tool_call' };
+        if (handled.say) this.say(handled.say);
+        await this.finish('tool_call');
+        return true;
+      }
+      if (handled?.say) this.say(handled.say);
+      if (handled?.spoken) this.record('agent', handled.spoken);
+    }
+    return false;
+  }
+
+  armIdleTimer() {
+    this.clearIdle();
+    this.idleTimer = setTimeout(() => {
+      if (this.finished) return;
+      this.idleNudges += 1;
+      if (this.idleNudges === 1) {
+        this.say('Are you still there?');
+        this.armIdleTimer();
+      } else {
+        this.finish('silence');
+      }
+    }, 12000);
+    this.idleTimer.unref?.();
+  }
+
+  clearIdle() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  record(role, text, extra = {}) {
+    const entry = { role, text: String(text), at: new Date().toISOString(), ...extra };
+    this.transcript.push(entry);
+    this.store?.appendTranscript(this.id, entry);
+    return entry;
+  }
+
+  async finish(reason = 'hangup') {
+    if (this.finished) return this.job.result;
+    this.finished = true;
+    this.clearIdle();
+    clearTimeout(this.deadlineTimer);
+    this.activeController?.abort();
+    this.endedAt = new Date().toISOString();
+
+    let raw = this.pendingResult;
+    if (!raw) {
+      try {
+        raw = await this.agent.finalize({ transcript: this.transcript, reason, pending: this.pendingResult });
+      } catch (err) {
+        this.logger.error(`[call ${this.id}] extraction failed:`, err.message);
+        raw = { outcome: 'incomplete', notes: `Could not extract a result: ${err.message}` };
+      }
+    }
+
+    const seconds = Math.max(
+      0,
+      Math.round((new Date(this.endedAt).getTime() - new Date(this.startedAt).getTime()) / 1000),
+    );
+    const result = normalizeResult(raw, {
+      callId: this.id,
+      status: statusFor(raw.outcome),
+      objective: this.job.request?.objective ?? null,
+      transcript: this.transcript,
+      startedAt: this.startedAt,
+      endedAt: this.endedAt,
+      seconds,
+      direction: this.job.direction,
+      usage: usageDelta(this.usageAtStart, this.llm.usage),
+      twilio: this.job.twilio ?? {},
+      model: this.llm.model,
+      extractionSource: raw.extractionSource ?? 'transcript_extraction',
+    });
+
+    this.job.result = result;
+    this.store?.update(this.id, {
+      status: result.status,
+      result,
+      ended_at: this.endedAt,
+      end_reason: reason,
+    });
+
+    this.sink.end?.({ reason, outcome: result.outcome });
+    await this.onFinished?.(result, this.job);
+    return result;
+  }
+}
+
+function usageDelta(start = {}, end = {}) {
+  const prompt = (end.prompt_tokens ?? 0) - (start.prompt_tokens ?? 0);
+  const completion = (end.completion_tokens ?? 0) - (start.completion_tokens ?? 0);
+  if (prompt <= 0 && completion <= 0) return null;
+  return { prompt_tokens: Math.max(0, prompt), completion_tokens: Math.max(0, completion) };
+}
+
+function statusFor(outcome) {
+  switch (outcome) {
+    case 'no_answer':
+      return 'no_answer';
+    case 'voicemail':
+      return 'voicemail';
+    case 'failed':
+      return 'failed';
+    default:
+      return 'completed';
+  }
+}

@@ -1,86 +1,287 @@
-# Twilio Voice AI Hackathon
+# Call Relay — a phone API for AI agents
 
-Working repo for an entry to the **Twilio Voice AI Hackathon** ("Build AI agents people actually want to talk to").
+An agent sends a structured request:
 
-- Event page: https://twilio.devpost.com/
-- Sponsor: Twilio. Administrator: Devpost.
-- Status: idea not chosen yet. Everything below is the rule set the build has to fit.
+```json
+{
+  "to": "+14155550123",
+  "objective": "book_table",
+  "business": { "name": "Chez Amine" },
+  "details": { "party_size": 2, "date": "2026-01-02", "time": "20:00", "name": "Zouhir" }
+}
+```
 
-## What the event is
+Call Relay makes a real phone call, holds the conversation out loud with whoever answers, and returns:
 
-An online hackathon where entrants build a real-time voice AI agent that answers a real phone call and holds a natural conversation. Twilio handles the telephony and the voice layer (speech recognition, text-to-speech, turn-taking); the entrant brings the LLM and the agent logic. Prize pool: $30,000 in cash.
+```json
+{
+  "call_id": "call_9f2c1d7a4b6e8a30",
+  "status": "completed",
+  "outcome": "confirmed",
+  "success": true,
+  "confirmation": {
+    "reference": "R-4471",
+    "date": "2026-01-02",
+    "time": "20:00",
+    "party_size": 2,
+    "name": "Zouhir"
+  },
+  "summary": "Confirmed 2 people at 8 pm on Friday, January 2, reference R-4471.",
+  "transcript": [ ... ],
+  "duration_seconds": 96,
+  "cost": { "total_usd": 0.1356 }
+}
+```
 
-## Deadline
+Plenty of small businesses take bookings only by phone. An agent that can book online stops there; this gives it a phone.
 
-- Event timezone: Pacific Time. **January 25, 2027, 5:00 PM PST** (UTC-8).
-- Same moment in UTC: **January 26, 2027, 01:00 UTC**.
-- Same moment in Morocco (Africa/Casablanca, UTC+0): **January 26, 2027, 01:00**.
+Built for the **Twilio Voice AI Hackathon** on **Twilio Conversation Relay**, Track 1 (The Voice AI Agent).
 
-Other dates, converted the same way:
+---
 
-| What | Pacific Time | UTC | Casablanca |
-| --- | --- | --- | --- |
-| Submission period opens | Dec 1, 2026, 9:00 AM PST | Dec 1, 2026, 17:00 | Dec 1, 2026, 17:00 |
-| Promo-code request deadline | Jan 22, 2027, 12:00 PM PST | Jan 22, 2027, 20:00 | Jan 22, 2027, 20:00 |
-| **Submission deadline** | **Jan 25, 2027, 5:00 PM PST** | **Jan 26, 2027, 01:00** | **Jan 26, 2027, 01:00** |
-| Judging period | Feb 4, 2027, 9:00 AM PST to Feb 16, 2027, 5:00 PM PST | Feb 4, 17:00 to Feb 17, 01:00 | same as UTC |
-| Winners announced | Feb 19, 2027, 2:00 PM PST | Feb 19, 2027, 22:00 | Feb 19, 2027, 22:00 |
+## Status: no real call has been placed yet
 
-## Tracks
+Read this before you trust anything below.
 
-Pick one track per submission.
+**No real call has been placed with this code.** No Twilio number has been bought, no account has been funded, and no call has reached a phone. Every run so far used a scripted stand-in model (`LLM_PROVIDER=mock`) and a fake Conversation Relay client (`scripts/fake-relay.mjs`). The screenshots and the sample result above come from that scripted run, not from a live line.
 
-- **Track 1: The Voice AI Agent.** An AI agent or automated phone hotline that does real work. Connect an AI orchestrator to a Twilio phone number: a hands-free dispatcher, a booking or support hotline, a workflow that starts with a phone call.
-- **Track 2: The Voice-First NPC.** A persona, character or fictional entity that comes to life over a live call and reacts to what the caller says.
+What that means, concretely:
 
-## Rules that constrain the build
+| Piece | State |
+| --- | --- |
+| TwiML webhooks, WebSocket relay, signature validation | Written and exercised by tests |
+| Turn loop, barge-in, silence handling, hang-up | Written and exercised by tests |
+| Model integration (OpenAI-compatible `/chat/completions`, streaming, tool calls) | Written, **never run against a real model** — no API key was available |
+| Outbound dial through Twilio's REST API | Written, **never run** — no account or number |
+| Answering machine detection path | Written, **never run** |
+| Inbound demo line | Written, **never run** |
+| Result extraction and the structured result object | Exercised against the scripted model |
+| The pages (`/`, `/r/<id>`) | Rendered and checked visually |
 
-- **Stack:** Twilio Conversation Relay or Twilio Agent Connect (recommended), or Media Streams, or Elastic SIP Trunking. Nothing else qualifies.
-- **It has to take a real call:** a phone number judges can dial, or a hosted trigger for an outbound call to a judge's number, plus login credentials if the app sits behind a login.
-- **It has to work as shown:** installable, running consistently, functioning as the video and description say.
-- **It has to stay free and available** for judging, testing and evaluation until the judging period ends (February 16, 2027).
-- **New, or significantly changed:** a project that existed before December 1, 2026 is only allowed if it was significantly modified after that date, and the submission must explain what was updated.
-- **Public repo** on GitHub, GitLab or Bitbucket, with an open-source licence that is detectable and visible at the top of the repo page (the About section).
-- **Demo video under 3 minutes**, public on YouTube, showing the project running; judges need not watch past 3 minutes. No third-party trademarks or copyrighted music without permission.
-- **Written description:** what the agent does, who it is for, how it uses Twilio.
-- **English**, or an English translation of the video, description and testing instructions.
-- **Original work, solely owned** by the entrant. Third-party APIs and SDKs must be licensed for this use. No funding or preferential support from Twilio or Devpost.
-- One project can win at most one prize. Several submissions are allowed if each is substantially different.
+The scripted model produces a fixed conversation. It is a test double, not a language model, and the transcript it generates is canned — turn order in the screenshots reflects that script, not a real caller.
 
-Judging, equally weighted: Technological Implementation, Design, Potential Impact, Innovation/Idea, Presentation. A pass/fail first stage checks the project fits the theme and really uses the required APIs.
+## How it works
 
-## What it costs
+```
+agent                Call Relay                          Twilio                    business
+  |  POST /api/calls      |                                  |                          |
+  |---------------------->| create job                       |                          |
+  |                       |---- Calls.json (REST) ---------->|                          |
+  |                       |                                  |---- PSTN call ---------->|
+  |                       |<--- GET /voice/outbound ---------|                          |
+  |                       |---- TwiML <Connect><ConversationRelay> -->|                |
+  |                       |<=========== WebSocket (wss) =====|  audio <-> text          |
+  |                       |   setup / prompt / interrupt     |                          |
+  |                       |   text tokens -> speech          |                          |
+  |                       |                                  |                          |
+  |                       | finish_call tool or transcript extraction                   |
+  |<--- structured result |                                  |                          |
+```
 
-- Entering costs nothing. No purchase or payment is necessary, and paying does not improve the odds.
-- A free Twilio trial account needs no credit card, includes 75 voice minutes, and expires 30 days after sign-up. Conversation Relay is not available on trial accounts.
-- One $25 Twilio promo code can be requested by January 22, 2027, first-come while supplies last; fulfilment is paused December 23, 2026 to January 4, 2027. It expires at the submission deadline.
-- Beyond the trial units and the promo credit, Twilio usage is paid, and a phone number is a paid item. Expect a small real spend on the number and call time.
+- Twilio does telephony, speech-to-text and text-to-speech. This service does the thinking.
+- The model is any OpenAI-compatible chat completions endpoint: OpenAI, OpenRouter, Groq, Together, a local vLLM or Ollama.
+- The result comes from two places: a `finish_call` tool the model calls while the person is still on the line, and, if that never happens, a second pass that reads the transcript. The tool call wins where they disagree, because it was written during the call.
 
-## Not stated in the rules
+More detail, including why the loop is built this way: [docs/architecture.md](docs/architecture.md).
 
-- **No maximum team size.** Teams are allowed and must appoint one Representative; no cap on members appears anywhere.
-- **No student requirement** and no age limit beyond the age of majority where the entrant lives (18 in Morocco).
-- **No commit-history check.** The test is simply new, or significantly modified after December 1, 2026.
+## Run it
 
-## Idea
+Requirements: Node 20.12 or newer. Nothing else.
 
-> _Placeholder. Not chosen yet._
+```bash
+git clone https://github.com/zouhirmahjoubi/twilio-voice-ai-hackathon
+cd twilio-voice-ai-hackathon
+npm install
+cp .env.example .env      # then fill it in
+npm start
+```
 
-## Plan skeleton
+### With no account and no key (what has actually been run here)
 
-- [ ] Choose the track and the idea in one sentence: who calls, and what the agent does for them.
-- [ ] Open the Twilio account, request the promo code, buy a number with voice.
-- [ ] Pick the orchestrator (OpenAI, Anthropic or Gemini) and a Twilio starter kit.
-- [ ] Build the minimum call flow: answer, greet, do one real task, hang up cleanly.
-- [ ] Handle interruptions, latency and errors before adding any feature.
-- [ ] Deploy where the number can reach it, and keep it up until February 16, 2027.
-- [ ] Call it from a second phone and time the round trip.
-- [ ] Record a sub-3-minute demo with a live call in the first 10 to 15 seconds.
-- [ ] Write the description, add the number or the outbound trigger, submit on Devpost.
-- [ ] Keep this README and the licence current.
+```bash
+LLM_PROVIDER=mock npm start
+```
+
+Then, in another terminal, drive a fake call through the real WebSocket and read the result:
+
+```bash
+node scripts/fake-relay.mjs --base http://localhost:8080
+```
+
+Or run a whole outbound conversation with no phone line at all:
+
+```bash
+LLM_PROVIDER=mock npm run simulate
+```
+
+Both write a normal structured result. `npm test` runs 17 tests, including a full relay conversation over a real WebSocket.
+
+### With a real number
+
+1. **Twilio account with Conversation Relay enabled.** Console → Voice → Settings → Privacy & Security → accept the Predictive and Generative AI/ML Features Addendum. Conversation Relay is not available on trial accounts, so the account needs funds.
+2. **Buy a number with voice.** One US local number is $1.15/month.
+3. **Make it reachable.** Twilio needs a public `https` URL for TwiML and a `wss` URL for the relay. A tunnel is fine for development:
+
+   ```bash
+   ngrok http 8080
+   ```
+
+   Put the `https://…` URL in `PUBLIC_BASE_URL`. The WebSocket URL is derived from it (`https` → `wss`, path `/ws`).
+4. **Fill `.env`**: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `PUBLIC_BASE_URL`, `LLM_API_KEY`.
+5. **Point the number at the app**: the number's Voice configuration → *A call comes in* → `https://your-host/voice/inbound`.
+6. **Call your number** to talk to the demo line. **Or** `POST /api/calls` to make the service call a business.
+
+Outbound calls need nothing configured on the number beyond owning it: the app passes the TwiML URL in the REST call.
+
+A checklist with the exact console fields is in [docs/running-a-real-call.md](docs/running-a-real-call.md).
+
+## Calling it as an agent
+
+`POST /api/calls`
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `to` | yes | E.164. Anything else is rejected before a call is placed. |
+| `objective` | yes | `book_table` or `ask_question`. |
+| `business.name` | no | Used for the greeting and the extraction prompt. |
+| `details.party_size` | `book_table` | Positive integer. |
+| `details.date` | `book_table` | `YYYY-MM-DD`. |
+| `details.time` | `book_table` | 24-hour `HH:MM`. |
+| `details.name` | `book_table` | The name to book under. |
+| `details.question` | `ask_question` | What to ask. |
+| `details.notes` | no | Anything the caller should know or say. |
+| `constraints.accept_alternative_time` | no | Default `true`. `false` means do not take a different time. |
+| `constraints.earliest_time` / `latest_time` | no | `HH:MM` bounds for an alternative. |
+| `callback_url` | no | POSTed the finished result when the call ends. |
+| `wait` | no | `true` holds the HTTP request until the call finishes (max 180s). |
+| `metadata` | no | Echoed back untouched. |
+
+```bash
+# Fire and forget: 202 with a call_id
+curl -X POST https://your-host/api/calls \
+  -H 'content-type: application/json' \
+  -d '{"to":"+14155550123","objective":"book_table","details":{"party_size":2,"date":"2026-01-02","time":"20:00","name":"Zouhir"}}'
+
+# Wait for the answer
+curl -X POST 'https://your-host/api/calls?wait=1&timeout=150' \
+  -H 'content-type: application/json' \
+  -d '{"to":"+14155550123","objective":"book_table","details":{"party_size":2,"date":"2026-01-02","time":"20:00","name":"Zouhir"}}'
+```
+
+Other endpoints:
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| `GET` | `/api/calls/:id` | Job status, request, result and transcript. `?wait=1` long-polls. |
+| `GET` | `/api/calls/:id/result` | Just the result. `409` while the call is still running. |
+| `GET` | `/api/calls` | Recent calls. |
+| `GET` | `/r/:id` | Human-readable page for one call. |
+| `GET` | `/healthz` | Runtime: Twilio configured or not, model, public URL. |
+
+Set `API_KEY` to require `Authorization: Bearer <key>` on `/api/*`.
+
+### The result object
+
+| Field | Meaning |
+| --- | --- |
+| `outcome` | `confirmed`, `alternative_offered`, `declined`, `no_answer`, `voicemail`, `wrong_number`, `failed`, `incomplete` |
+| `success` | `true` only when `outcome` is `confirmed`. Derived, never read from the model. |
+| `confirmation` | `reference`, `date`, `time`, `party_size`, `name`, `notes` — `null` where the call never produced it |
+| `alternatives` | Times the business offered instead, when the exact request was unavailable |
+| `summary` | One sentence, English |
+| `confidence` | The extractor's own confidence in the outcome |
+| `transcript` | `{role: "agent"|"person", text, at}` in the order things were said |
+| `cost` | Duration and an estimate from published list prices |
+
+A `confirmed` booking with no time and no reference is downgraded to `incomplete` before it reaches you. A model that says "success" about a refusal cannot turn it into a booking.
+
+## The other direction: a person can call it
+
+Dialling the number reaches the same agent. It explains what the line does and can take a booking request out loud: number, party size, day, time, name, read back to confirm. By default it files the request and tells the caller the request is queued; set `ALLOW_INBOUND_OUTBOUND=true` to let it dial immediately (that spends money per call).
+
+## What is a stub
+
+- **The mock model.** `LLM_PROVIDER=mock` is a scripted double for offline tests. Never demo or record with it.
+- **The real model path** has never run here: no API key was available. The code is complete but unexercised.
+- **No call has been placed.** See the status table above.
+- **The store is one JSON file** in `data/`. Fine for a demo, not for concurrency.
+- **No queue.** A call is placed in the HTTP request that created it. A real service would queue and retry.
+- **`ask_question`** shares the whole pipeline with `book_table` but its extraction prompt is the booking one; treat its output as rougher.
+
+## What it costs to make it real
+
+Published list prices, checked 2026-12-27 ([Conversation Relay](https://www.twilio.com/en-us/products/conversational-ai/pricing), [voice](https://www.twilio.com/en-us/voice/pricing/us)):
+
+| Item | Price |
+| --- | --- |
+| Conversation Relay | $0.07 / minute |
+| Outbound call, US local | $0.0140 / minute |
+| Inbound call, US local | $0.0085 / minute |
+| US local number | $1.15 / month |
+| Model tokens (gpt-4o-mini rates) | about $0.002 for a two-minute call |
+
+A two-minute outbound booking call is roughly **$0.17** all in. The trial account does not cover it: Conversation Relay is not available on trial accounts, so the account has to be funded. The hackathon offers a $25 promo code, requestable until January 22, 2027.
+
+## Tests
+
+```bash
+npm test
+```
+
+17 tests, no network, no account:
+
+- request validation (E.164, missing booking details, unsupported objective)
+- `success` derived from `outcome`, not from the model
+- a `confirmed` result with nothing to confirm is downgraded
+- Twilio signature round trip and tamper rejection
+- a full conversation over a real WebSocket, ending in a structured result
+- a call where nobody speaks reports `no_answer`
+- the greeting is not repeated when TwiML already spoke it
+- TwiML for a known call id, a hangup for an unknown one
+- the API says "Twilio is not configured" instead of pretending
+
+## Layout
+
+```
+src/
+  server.js            entry point
+  app.js               routes, wiring, result fan-out
+  config.js            environment, one place
+  llm.js               streaming chat completions client
+  mock-llm.js          scripted stand-in, tests only
+  twiml.js             TwiML for Conversation Relay
+  signature.js         X-Twilio-Signature validation
+  dialer.js            outbound call via Twilio REST
+  store.js             call jobs, mirrored to one JSON file
+  result.js            request validation, result normalisation
+  pricing.js           cost estimate
+  relay/
+    attach.js          WebSocket endpoint, handshake, dispatch
+    session.js         one conversation: turns, barge-in, silence, finish
+    twilio-sink.js     sends relay messages to Twilio
+  agents/
+    outbound.js        the agent that phones a business
+    inbound.js         the demo line
+    prompts.js         every prompt, in the clear
+    tools.js           tool schemas
+  views/pages.js       the two HTML pages
+scripts/
+  fake-relay.mjs       a fake Conversation Relay, for local testing
+  simulate-call.mjs    a whole call with a model playing the restaurant
+  render-preview.mjs   static HTML of the pages, for docs
+test/
+```
+
+## Hackathon
+
+- Event: [Twilio Voice AI Hackathon](https://twilio.devpost.com/), "Build AI agents people actually want to talk to"
+- Track: 1, The Voice AI Agent
+- Submission deadline: **January 25, 2027, 5:00 PM PST** = January 26, 2027, 01:00 UTC = 01:00 in Casablanca
+- Full rule summary: [docs/rules-summary.md](docs/rules-summary.md)
+- Judging: technological implementation, design, potential impact, innovation, presentation, equally weighted
+
+Still to do before submitting: a real call, a demo video under three minutes, the Devpost write-up, and keeping the line up until February 16, 2027.
 
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
-
-Rules summary in more detail: [docs/rules-summary.md](docs/rules-summary.md). Source: the official rules at https://twilio.devpost.com/rules and the event page at https://twilio.devpost.com/, read December 27, 2026.

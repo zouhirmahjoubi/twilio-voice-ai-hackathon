@@ -1,0 +1,71 @@
+// TwiML is small enough to build directly; no SDK, no template engine.
+
+export function escapeXml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function parameters(params = {}) {
+  return Object.entries(params)
+    .filter(([, value]) => value != null && value !== '')
+    .map(([name, value]) => `    <Parameter name="${escapeXml(name)}" value="${escapeXml(value)}" />`)
+    .join('\n');
+}
+
+/**
+ * Routes a call to Conversation Relay. Twilio handles speech to text and text to
+ * speech; our WebSocket server does the thinking.
+ */
+export function conversationRelayTwiml({
+  wsUrl,
+  greeting,
+  actionUrl,
+  customParameters = {},
+  voice = {},
+}) {
+  const attrs = [
+    `url="${escapeXml(wsUrl)}"`,
+    greeting ? `welcomeGreeting="${escapeXml(greeting)}"` : '',
+    'welcomeGreetingInterruptible="speech"',
+    `ttsProvider="${escapeXml(voice.ttsProvider ?? 'ElevenLabs')}"`,
+    voice.voice ? `voice="${escapeXml(voice.voice)}"` : '',
+    `transcriptionProvider="${escapeXml(voice.transcriptionProvider ?? 'Deepgram')}"`,
+    voice.speechModel ? `speechModel="${escapeXml(voice.speechModel)}"` : '',
+    `language="${escapeXml(voice.language ?? 'en-US')}"`,
+    'interruptible="speech"',
+    'dtmfDetection="true"',
+    'speechTimeout="auto"',
+    // Keep the call alive across a WebSocket blip; Conversation Relay buffers events and reconnects.
+    'applicationReconnect="true"',
+  ].filter(Boolean);
+
+  const params = parameters(customParameters);
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Connect action="${escapeXml(actionUrl)}">
+    <ConversationRelay ${attrs.join(' ')}>
+${params}
+    </ConversationRelay>
+  </Connect>
+</Response>`;
+}
+
+export function sayTwiml(text) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Say voice="Polly.Joanna">${escapeXml(text)}</Say>
+</Response>`;
+}
+
+export function hangupTwiml(text) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Say voice="Polly.Joanna">${escapeXml(text)}</Say>
+  <Hangup />
+</Response>`;
+}

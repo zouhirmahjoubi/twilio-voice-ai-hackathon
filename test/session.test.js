@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { config as baseConfig } from '../src/config.js';
+import { createStore } from '../src/store.js';
+import { createMockLLM } from '../src/mock-llm.js';
+import { createOutboundAgent } from '../src/agents/outbound.js';
+import { CallSession } from '../src/relay/session.js';
+import { parseCallRequest } from '../src/result.js';
+
+class MemorySink {
+  constructor() {
+    this.messages = [];
+    this.digits = [];
+    this.ended = null;
+  }
+  send(message) {
+    this.messages.push(message);
+  }
+  sendDigits(digits) {
+    this.digits.push(digits);
+  }
+  end(handoff) {
+    this.ended = handoff;
+  }
+  spoken() {
+    return this.messages
+      .filter((m) => m.type === 'text')
+      .map((m) => m.token)
+      .join('')
+      .trim();
+  }
+}
+
+const config = { ...baseConfig, callTimeoutSeconds: 30 };
+const quiet = { log() {}, warn() {}, error() {} };
+
+function buildJob(store) {
+  const parsed = parseCallRequest({
+    to: '+14155550123',
+    objective: 'book_table',
+    business: { name: 'Chez Amine' },
+    details: { party_size: 2, date: '2026-01-02', time: '20:00', name: 'Zouhir' },
+  });
+  assert.equal(parsed.ok, true);
+  return store.create({ request: parsed.request, direction: 'outbound' });
+}
+
+test('a scripted call ends with a structured result', async () => {
+  const store = createStore({ dataDir: null });
+  const job = buildJob(store);
+  const llm = createMockLLM();
+  const sink = new MemorySink();
+  let finished = null;
+
+  const agent = createOutboundAgent({
+    job,
+    llm,
+    config,
+    onFinished: async (result) => {
+      finished = result;
+    },
+    logger: quiet,
+  });
+
+  const session = new CallSession({ job, agent, llm, sink, config, store, onFinished: agent.onFinished, logger: quiet });
+  await session.start();
+  assert.match(sink.spoken(), /AI assistant calling for Zouhir/);
+
+  await session.onPrompt('Chez Amine, good evening.');
+  await session.onPrompt('Two at eight on Friday? Yes, that works. And the name?');
+  await session.onPrompt('Table for two, Friday eight pm, your reference is R four four seven one.');
+  await session.turnChain;
+
+  assert.ok(finished, 'the call should have finished');
+  assert.equal(finished.outcome, 'confirmed');
+  assert.equal(finished.success, true);
+  assert.equal(finished.confirmation.time, '20:00');
+  assert.equal(finished.confirmation.party_size, 2);
+  assert.equal(finished.transcript.filter((t) => t.role === 'person').length, 3);
+  // Turns must never interleave: agent, person, agent, person, ...
+  const roles = finished.transcript.map((t) => t.role);
+  for (let i = 1; i < roles.length; i += 1) {
+    assert.notEqual(roles[i], roles[i - 1], `two ${roles[i]} turns in a row: ${roles.join(',')}`);
+  }
+  assert.equal(sink.ended.outcome, 'confirmed');
+  assert.equal(store.get(job.id).status, 'completed');
+});
+
+test('a call where nobody speaks reports no_answer', async () => {
+  const store = createStore({ dataDir: null });
+  const job = buildJob(store);
+  const llm = createMockLLM();
+  const sink = new MemorySink();
+  const agent = createOutboundAgent({ job, llm, config, onFinished: async () => {}, logger: quiet });
+  const session = new CallSession({ job, agent, llm, sink, config, store, onFinished: agent.onFinished, logger: quiet });
+
+  await session.start();
+  const result = await session.finish('socket_closed');
+
+  assert.equal(result.outcome, 'no_answer');
+  assert.equal(result.success, false);
+});
+
+test('the greeting is not repeated when TwiML already spoke it', async () => {
+  const store = createStore({ dataDir: null });
+  const job = buildJob(store);
+  store.update(job.id, { greeting: 'Hello from TwiML.' });
+  const llm = createMockLLM();
+  const sink = new MemorySink();
+  const agent = createOutboundAgent({ job: store.get(job.id), llm, config, onFinished: async () => {}, logger: quiet });
+  const session = new CallSession({
+    job: store.get(job.id),
+    agent,
+    llm,
+    sink,
+    config,
+    store,
+    onFinished: agent.onFinished,
+    logger: quiet,
+  });
+
+  await session.start();
+  assert.equal(sink.spoken(), '');
+  assert.equal(session.transcript[0].text, 'Hello from TwiML.');
+});
