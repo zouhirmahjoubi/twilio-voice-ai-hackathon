@@ -238,6 +238,7 @@ Other endpoints:
 | `GET` | `/live` | Calls in flight, and recent ones. |
 | `GET` | `/live/:id` | One call as it happens: turns, fields collected, elapsed time, running cost, and a take-over button. |
 | `POST` | `/api/calls/:id/takeover` | Tells a live agent that a person wants to speak. The audio bridge itself needs Twilio conference minutes, which this build does not buy. |
+| `GET` | `/api/reliability` | Per number: calls, answered, success rate, last called. |
 | `GET` | `/api/schema` | The published result schema and its version. |
 | `GET` | `/api/recipes` | The six named call recipes, with their stop rules. |
 | `POST` | `/api/plan` | Intent in, plan out: the opening line, the prompt, the stop condition and the result schema. No call, no cost. |
@@ -432,6 +433,12 @@ It is written down rather than described because a typed result is the whole pro
 
 `result_language` asks for the summary in the caller's language even when the call ran in French or Arabic, which is the difference between an API that works across borders and one that works in one.
 
+### Which numbers actually answer
+
+After a few dozen calls the store knows something no directory does: this garage picks up, that clinic never does. `GET /api/reliability` reports, per number, how many calls it got, how many were answered and how many produced a usable result, with `answer_rate` and `success_rate`.
+
+`prefer_reliable: true` on a chain reorders the targets: numbers that answered before go first, numbers with no history keep their order in the middle, and numbers that never answered go last. It is a score from what happened, not a rating of the business, and it only covers the calls this process still remembers.
+
 ### Two guards before any dial
 
 - **Do-not-call list.** `POST /api/suppression {number, reason}`, `DELETE /api/suppression/:number`, `GET /api/suppression`. A suppressed number is refused with `403 suppressed` before anything is dialled. Pass `force: true` to override, deliberately.
@@ -504,7 +511,7 @@ A two-minute outbound booking call is roughly **$0.17** all in. The trial accoun
 npm test
 ```
 
-157 tests, no network, no account, including 13 golden transcripts:
+161 tests, no network, no account, including 13 golden transcripts:
 
 - request validation (E.164, missing booking details, unsupported objective)
 - `success` derived from `outcome`, not from the model
@@ -545,6 +552,7 @@ npm test
 - a chain can rank its calls by time or price, and a failed call never wins
 - a recipe fills what the caller left out, and its stop rule reaches the plan
 - a real result keeps the published schema, and a broken one is told exactly what is wrong
+- reliability counts answered calls, and a chain can dial the numbers that answer first
 
 ### Running a call without a phone or a model
 
